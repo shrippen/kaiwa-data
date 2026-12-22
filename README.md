@@ -22,7 +22,8 @@ Only the Python standard library is needed. A full build takes about half a minu
 
 ## Releases
 
-Changes per version: [CHANGELOG.md](CHANGELOG.md).
+Changes per version: [CHANGELOG.md](CHANGELOG.md). Its section for a version comes before the tag:
+without it the release stops.
 
 A tag `v<version>` on Gitea reaches GitHub through the push mirror; GitHub Actions builds the
 package from the sources of that day and attaches it to the release, with size, SHA-256 and
