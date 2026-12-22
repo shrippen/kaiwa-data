@@ -122,8 +122,7 @@ CREATE TABLE kanji (
 
 # Smallest package still taken for complete: name -> (row count, minimum). An error page or a
 # part of a download otherwise yields a smaller package without any error.
-# Minimums are about 90 % of the full build (e.g. 219549 entries). The tanos snapshots are fixed
-# but their sizes were not measured, so 300 words per level is deliberately low.
+# Minimums are about 90 % of the full build (e.g. 219549 entries; N5 687 words in 0.2.0).
 MIN_ROWS = {
     "entry": ("SELECT count(*) FROM entry", 197_000),
     "form": ("SELECT count(*) FROM form", 450_000),
@@ -133,7 +132,11 @@ MIN_ROWS = {
     "accent": ("SELECT count(*) FROM accent", 111_000),
     "kanji": ("SELECT count(*) FROM kanji", 11_800),
     "entity": ("SELECT count(*) FROM entity", 240),
-    **{f"jlpt N{n}": (f"SELECT count(*) FROM jlpt WHERE level = {n}", 300) for n in (5, 4, 3, 2, 1)},
+    "jlpt N5": ("SELECT count(*) FROM jlpt WHERE level = 5", 610),
+    "jlpt N4": ("SELECT count(*) FROM jlpt WHERE level = 4", 530),
+    "jlpt N3": ("SELECT count(*) FROM jlpt WHERE level = 3", 1_650),
+    "jlpt N2": ("SELECT count(*) FROM jlpt WHERE level = 2", 1_640),
+    "jlpt N1": ("SELECT count(*) FROM jlpt WHERE level = 1", 3_120),
 }
 
 ENTITY_DECL = re.compile(r'<!ENTITY\s+(\S+)\s+"([^"]*)">')
