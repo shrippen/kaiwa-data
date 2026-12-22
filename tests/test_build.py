@@ -103,31 +103,47 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(sorted(self.q("SELECT reading, pattern FROM accent WHERE word = '明白'")),
                          [("あからさま", "0,3"), ("めいはく", "0")])
 
-    def test_accents_drop_word_class_tags(self):
-        rows = self.q("SELECT word, reading, pattern FROM accent "
-                      "WHERE word IN ('2つ', '9日', 'お手前', 'かすかす', 'かちかち')")
-        self.assertEqual(sorted(rows), [
-            ("2つ", "ふたつ", "0,3"), ("9日", "ここぬか", "4"), ("9日", "ここのか", "0,4"),
-            ("お手前", "おてまえ", "2,0"),
-            ("かすかす", "かすかす", "1,0"), ("かちかち", "かちかち", "0,1")])
-
-    def test_accents_report_dropped_lines(self):
+    def load_accents(self, lines, entries=()):
+        """Accents and message for lines of Kanjium; entries: (word, reading, JMdict pos)."""
+        path = Path(self.tmp.name) / "accents.txt"
+        path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
         db = sqlite3.connect(":memory:")
         db.executescript(build.SCHEMA)
-        with redirect_stderr(io.StringIO()) as err:
-            build.load_accents(db, FIX / "accents.txt")
-        db.close()
-        self.assertEqual(err.getvalue(), "Kanjium: 12 accents, 1 lines dropped\n")
-
-    def test_accents_count_unusable_patterns(self):
-        path = Path(self.tmp.name) / "unusable.txt"
-        path.write_text("一\tいち\t\n二\tに\t(名)\n三\tさん\t0,x\n", encoding="utf-8")
-        db = sqlite3.connect(":memory:")
-        db.executescript(build.SCHEMA)
+        for seq, (word, reading, pos) in enumerate(entries):
+            db.execute("INSERT INTO entry VALUES (?,0,NULL)", (seq,))
+            db.executemany("INSERT INTO form VALUES (?,?,0,?,0,NULL,NULL)",
+                           [(seq, "k", word), (seq, "r", reading)])
+            db.execute("INSERT INTO sense VALUES (?,'en',0,?,'[]','[]',NULL,NULL,NULL,'[]')",
+                       (seq, json.dumps(pos)))
         with redirect_stderr(io.StringIO()) as err:
             build.load_accents(db, path)
+        rows = db.execute("SELECT word, reading, pattern FROM accent").fetchall()
         db.close()
-        self.assertEqual(err.getvalue(), "Kanjium: 0 accents, 3 lines dropped\n")
+        return rows, err.getvalue()
+
+    # Kaiwa shows the first kernel: it has to be the one of the word class JMdict gives the word.
+    def test_accents_of_the_word_class_come_first(self):
+        rows, err = self.load_accents(
+            ["多分\tたぶん\t(名;形動)0,(副)1", "大事\tだいじ\t(名)1,3,(形動)0,3",
+             "２つ\tふたつ\t(副)0,(名)3", "かすかす\t\t(副)1,0,(形動)0"],
+            [("多分", "たぶん", ["adv"]), ("大事", "だいじ", ["adj-na", "n"]),
+             ("２つ", "ふたつ", ["num"]), ("糟糟", "かすかす", ["adv", "adv-to"])])
+        self.assertEqual(rows, [
+            ("多分", "たぶん", "1,0"), ("大事", "だいじ", "0,3,1"), ("2つ", "ふたつ", "3,0"),
+            ("かすかす", "かすかす", "1,0")])
+        self.assertEqual(err, "Kanjium: 4 accents, 0 lines dropped\n")
+
+    def test_accents_without_a_clear_word_class_are_dropped(self):
+        rows, err = self.load_accents(
+            ["多分\tたぶん\t(名)0,(副)1", "結構\tけっこう\t(名)0,(副)1", "御前\tおまえ\t(名)2,(代)0"],
+            [("結構", "けっこう", ["v1"]),
+             ("御前", "おまえ", ["pn"]), ("御前", "おまえ", ["n"])])
+        self.assertEqual((rows, err), ([], "Kanjium: 0 accents, 3 lines dropped\n"))
+
+    def test_unusable_accent_lines_are_counted(self):
+        rows, err = self.load_accents(["bad\tline", "一\tいち\t", "二\tに\t(名)", "三\tさん\t0,x"],
+                                      [("二", "に", ["num"]), ("三", "さん", ["num"])])
+        self.assertEqual((rows, err), ([], "Kanjium: 0 accents, 4 lines dropped\n"))
 
     def test_kanji_readings_and_english_meanings(self):
         [(grade, strokes, on, kun, meanings)] = self.q(

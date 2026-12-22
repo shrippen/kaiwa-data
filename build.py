@@ -319,34 +319,67 @@ def kana_key(s: str) -> str:
 
 
 KERNELS = re.compile(r"[0-9]+(,[0-9]+)*")
-# Word class in front of a kernel: (副)0,(名;形動)3
-POS_TAG = re.compile(r"\([^)]*\)(?=[0-9])")
+# Kanjium's word class tags and the JMdict codes they cover: (副)0,(名;形動)3
+TAG_POS = {
+    "名": {"n", "n-pref", "n-suf", "num", "ctr"},
+    "代": {"pn"},
+    "副": {"adv", "adv-to"},
+    "形動": {"adj-na", "adj-t"},
+    "感": {"int"},
+}
+TAGGED_KERNELS = re.compile(r"(?:\(([^)]*)\))?([0-9]+(?:,[0-9]+)*),?")
 
 
-def accent_kernels(pattern: str) -> str | None:
-    """The pattern as plain kernels, e.g. (副)1,0,(形動)0 → 1,0; None if it has other content."""
-    if KERNELS.fullmatch(pattern):
-        return pattern
+def first_pos(db: sqlite3.Connection, word: str, reading: str) -> list[list[str]]:
+    """JMdict's word classes of the first English sense, one list per entry spelled this way."""
+    return [json.loads(pos) for (pos,) in db.execute(
+        "SELECT pos FROM sense WHERE lang = 'en' AND ord = 0 AND entry IN ("
+        "SELECT w.entry FROM form w JOIN form r ON r.entry = w.entry AND r.kind = 'r' "
+        "WHERE w.text = ? AND r.text = ?)", (word, reading))]
 
-    untagged = POS_TAG.sub("", pattern)
-    if not KERNELS.fullmatch(untagged):
+
+def lead_group(groups: list, pos: list[str]):
+    """The kernels whose tag covers the first of the codes `pos` that any tag covers."""
+    for code in pos:
+        for tags, kernels in groups:
+            if any(code in TAG_POS.get(tag, ()) for tag in tags.split(";")):
+                return kernels
+    return None
+
+
+def untag_kernels(pattern: str, entries: list[list[str]]) -> str | None:
+    """Plain kernels of a pattern with word class tags, those of the word's own class first, as
+    the reader shows the first: 多分 is an adverb, so (名;形動)0,(副)1 → 1,0. None if JMdict does
+    not say which class leads."""
+    if TAGGED_KERNELS.sub("", pattern):
         return None
 
-    # Word classes often share a kernel; keep the first, which the reader shows as the target.
-    return ",".join(dict.fromkeys(untagged.split(",")))
+    groups = TAGGED_KERNELS.findall(pattern)
+    leads = {lead_group(groups, pos) for pos in entries}
+    if len(leads) != 1 or None in leads:
+        return None
+
+    kernels = [*leads, *(k for _, k in groups)]
+    return ",".join(dict.fromkeys(",".join(kernels).split(",")))
 
 
 def load_accents(db: sqlite3.Connection, path: Path):
+    """Needs JMdict in `db`: it decides the order of kernels that differ by word class."""
     rows = []
     dropped = 0
     with open(path, encoding="utf-8") as f:
         for line in f:
             parts = line.rstrip("\n").split("\t")
-            pattern = accent_kernels(parts[2]) if len(parts) == 3 else None
+            if len(parts) != 3:
+                dropped += 1
+                continue
+
+            word, reading, pattern = parts
+            if not KERNELS.fullmatch(pattern):
+                pattern = untag_kernels(pattern, first_pos(db, word, reading or word))
             if pattern is None:
                 dropped += 1
                 continue
-            word, reading = parts[:2]
             rows.append((kana_key(word), reading or kana_key(word), pattern))
     db.executemany("INSERT INTO accent VALUES (?,?,?)", rows)
     print(f"Kanjium: {len(rows)} accents, {dropped} lines dropped", file=sys.stderr)
