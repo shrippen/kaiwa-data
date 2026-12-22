@@ -1,9 +1,9 @@
 # kaiwa-data
 
 Language data for [Kaiwa](https://git.arianw.de/shrippen/Kaiwa), the Japanese conversation
-trainer: dictionary (JMdict), names (JMnedict), kanji (KANJIDIC2), pitch accents (Kanjium) and the
-JLPT word lists of tanos.co.uk in one SQLite file,
-`kaiwa-dict.sqlite`. Kaiwa offers it for download only after the learner asks for it and
+trainer: dictionary (JMdict), names (JMnedict), kanji (KANJIDIC2, their
+parts from KRADFILE), pitch accents (Kanjium) and the JLPT word lists of tanos.co.uk in one SQLite
+file, `kaiwa-dict.sqlite`. Kaiwa offers it for download only after the learner asks for it and
 checks it against the SHA-256 of the release.
 
 The data is CC BY-SA 4.0 (the tanos lists in it are CC BY) (see [NOTICE](NOTICE) and [LICENSE-DATA](LICENSE-DATA)); the build
@@ -28,7 +28,7 @@ A tag `v<version>` on Gitea reaches GitHub through the push mirror; GitHub Actio
 package from the sources of that day and attaches it to the release, with size, SHA-256 and
 the date of each source in the notes.
 
-## Schema (version 2)
+## Schema (version 3)
 
 | Table | Content |
 |---|---|
@@ -42,8 +42,10 @@ the date of each source in the notes.
 | `name` | JMnedict: `id`, `kanji` (NULL for kana-only names), `reading`, `types` (JSON codes: `surname`, `given`, `place`, `station` …, described in `entity`), `trans` (first romanisation or translation) |
 | `jlpt` | tanos: `word`, `reading`, `level` (5 = N5 … 1 = N1); an estimate by one person, a source for Kaiwa's own level, not an official list |
 | `kanji` | `literal`, `grade`, `strokes`, `freq`, `jlpt_old` (the pre-2010 four levels), `onyomi`, `kunyomi`, `meanings` (English) |
+| `kanji_part` | KRADFILE: `literal`, `ord`, `part`: the visible parts of a kanji (休: ⺅ 木), JIS X 0208 kanji only (6,355); a kanji that is itself an element has itself as a part (食: 食). Some parts are no kanji and not in `kanji`: radicals (⺅), katakana (ノ) and `｜` |
 
 Version 2 (0.2.0) added `name` and `jlpt`; the version 1 tables are unchanged.
+Version 3 adds `kanji_part`; the version 2 tables are unchanged.
 
 Lookup: find the entry through `form.text` (index), then its senses in the UI language and,
 if there are none, in English (marked as such in the app).

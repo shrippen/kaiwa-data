@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Build Kaiwa's language data package (kaiwa-data, ADR-007 in Kaiwa).
 
-Reads JMdict (all languages), JMnedict (names), KANJIDIC2, the Kanjium accent list and the JLPT
-word lists of tanos.co.uk (archived pages) and writes one SQLite file that the app opens
-read-only. Only the standard library is used, so the build runs anywhere.
+Reads JMdict (all languages), JMnedict (names), KANJIDIC2, the Kanjium accent list, the JLPT
+word lists of tanos.co.uk (archived pages) and KRADFILE (parts of kanji) and writes one SQLite
+file that the app opens read-only. Only the standard library is used, so the build runs anywhere.
 
     python3 build.py --jmdict JMdict.gz --jmnedict JMnedict.xml.gz --kanjidic kanjidic2.xml.gz \
-        --accents accents.txt --tanos src/tanos --out kaiwa-dict.sqlite --version 0.2.0
+        --accents accents.txt --tanos src/tanos --kradfile kradfile.gz \
+        --out kaiwa-dict.sqlite --version 0.2.0
 
 The schema is described in README.md; `SCHEMA_VERSION` changes whenever a reader has to change.
 """
@@ -14,6 +15,7 @@ The schema is described in README.md; `SCHEMA_VERSION` changes whenever a reader
 from __future__ import annotations
 
 import argparse
+import datetime
 import gzip
 import json
 import re
@@ -23,7 +25,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Gloss languages kept: the UI languages of Kaiwa (JMdict codes, ISO 639-2).
 LANGS = {"eng": "en", "ger": "de"}
@@ -67,6 +69,14 @@ SOURCES = [
         "url": "https://github.com/mifunetoshiro/kanjium",
         "licence": "CC BY-SA 4.0",
         "attribution": "Uros Ozvatic (Kanjium); partly derived from EDRDG data",
+    },
+    {
+        "id": "kradfile",
+        "name": "KRADFILE",
+        "url": "https://www.edrdg.org/krad/kradinf.html",
+        "licence": "CC BY-SA 4.0",
+        "attribution": "Michael Raine, James Breen and the Electronic Dictionary Research and "
+                       "Development Group (EDRDG)",
     },
 ]
 
@@ -118,6 +128,12 @@ CREATE TABLE kanji (
     literal TEXT PRIMARY KEY, grade INTEGER, strokes INTEGER, freq INTEGER, jlpt_old INTEGER,
     onyomi TEXT NOT NULL, kunyomi TEXT NOT NULL, meanings TEXT NOT NULL
 );
+-- The visible parts of a kanji (KRADFILE, JIS X 0208 only), in its order: 休 → ⺅ 木. A kanji that
+-- is itself such an element has itself as a part (食 → 食).
+CREATE TABLE kanji_part (
+    literal TEXT NOT NULL REFERENCES kanji(literal), ord INTEGER NOT NULL, part TEXT NOT NULL,
+    PRIMARY KEY (literal, ord)
+);
 """
 
 # Smallest package still taken for complete: name -> (row count, minimum). An error page or a
@@ -132,6 +148,7 @@ MIN_ROWS = {
     "accent": ("SELECT count(*) FROM accent", 111_000),
     "kanji": ("SELECT count(*) FROM kanji", 11_800),
     "entity": ("SELECT count(*) FROM entity", 240),
+    "kanji_part": ("SELECT count(*) FROM kanji_part", 23_000),
     "jlpt N5": ("SELECT count(*) FROM jlpt WHERE level = 5", 610),
     "jlpt N4": ("SELECT count(*) FROM jlpt WHERE level = 4", 530),
     "jlpt N3": ("SELECT count(*) FROM jlpt WHERE level = 3", 1_650),
@@ -414,6 +431,39 @@ def load_kanjidic(db: sqlite3.Connection, path: Path) -> str | None:
     return None
 
 
+# KRADFILE's header: "# 化 U+2E85", the parts of 休 are listed as 化 木 and mean ⺅ 木.
+KRAD_STAND_IN = re.compile(r"^# (\S) U\+([0-9A-F]+)\s*$")
+KRAD_STAND_INS = 22
+
+
+def load_kradfile(db: sqlite3.Connection, path: Path) -> str:
+    """The parts of each kanji; returns the date of the gzip file, as the text holds none."""
+    with gzip.open(path) as f:
+        text = f.read().decode("euc_jp")
+        created = datetime.datetime.fromtimestamp(f.mtime, datetime.timezone.utc)
+
+    # Some elements are not in JIS X 0208, so the file writes a kanji that contains them.
+    meant: dict[str, str] = {}
+    rows = []
+    for line in text.splitlines():
+        m = KRAD_STAND_IN.match(line)
+        if m:
+            meant[m.group(1)] = chr(int(m.group(2), 16))
+        if line.startswith("#") or " : " not in line:
+            continue
+        literal, parts = line.split(" : ")
+        rows += [(literal, i, meant.get(p, p)) for i, p in enumerate(parts.split())]
+
+    # Without them, e.g. after a change of the header's format, 休 would silently become 化 木.
+    if len(meant) < KRAD_STAND_INS:
+        raise ValueError(f"KRADFILE: {len(meant)} stand-ins in the header, "
+                         f"expected at least {KRAD_STAND_INS}")
+
+    db.executemany("INSERT INTO kanji_part VALUES (?,?,?)", rows)
+    print(f"KRADFILE: {len(rows)} parts", file=sys.stderr)
+    return created.date().isoformat()
+
+
 def kanjidic_date(path: Path) -> str | None:
     with open_text(path) as f:
         for _ in range(2000):
@@ -436,7 +486,7 @@ def check_rows(db: sqlite3.Connection, min_rows: dict):
 
 
 def fill(db: sqlite3.Connection, jmdict: Path, kanjidic: Path, accents: Path, version: str,
-         jmnedict: Path, tanos: Path, min_rows: dict):
+         jmnedict: Path, tanos: Path, kradfile: Path, min_rows: dict):
     db.executescript(SCHEMA)
     created = {
         "jmdict": load_jmdict(db, jmdict),
@@ -444,6 +494,7 @@ def fill(db: sqlite3.Connection, jmdict: Path, kanjidic: Path, accents: Path, ve
         "kanjium": None,
         "jmnedict": load_jmnedict(db, jmnedict),
         "tanos": "2020",
+        "kradfile": load_kradfile(db, kradfile),
     }
     load_accents(db, accents)
     load_tanos(db, tanos)
@@ -462,12 +513,12 @@ def fill(db: sqlite3.Connection, jmdict: Path, kanjidic: Path, accents: Path, ve
 
 
 def build(jmdict: Path, kanjidic: Path, accents: Path, out: Path, version: str,
-          jmnedict: Path, tanos: Path, min_rows: dict = MIN_ROWS):
+          jmnedict: Path, tanos: Path, kradfile: Path, min_rows: dict = MIN_ROWS):
     if out.exists():
         out.unlink()
     db = sqlite3.connect(out)
     try:
-        fill(db, jmdict, kanjidic, accents, version, jmnedict, tanos, min_rows)
+        fill(db, jmdict, kanjidic, accents, version, jmnedict, tanos, kradfile, min_rows)
     except BaseException:
         # No half package may stay behind, whatever stopped the build.
         db.close()
@@ -483,10 +534,12 @@ def main(argv=None):
     p.add_argument("--kanjidic", type=Path, required=True)
     p.add_argument("--accents", type=Path, required=True)
     p.add_argument("--tanos", type=Path, required=True, help="folder with n5.html … n1.html")
+    p.add_argument("--kradfile", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--version", required=True)
     a = p.parse_args(argv)
-    build(a.jmdict, a.kanjidic, a.accents, a.out, a.version, a.jmnedict, a.tanos)
+    build(a.jmdict, a.kanjidic, a.accents, a.out, a.version, a.jmnedict, a.tanos,
+          a.kradfile)
 
 
 if __name__ == "__main__":
