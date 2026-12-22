@@ -339,12 +339,12 @@ def first_pos(db: sqlite3.Connection, word: str, reading: str) -> list[list[str]
 
 
 def lead_group(groups: list, pos: list[str]):
-    """The kernels whose tag covers the first of the codes `pos` that any tag covers."""
-    for code in pos:
-        for tags, kernels in groups:
-            if any(code in TAG_POS.get(tag, ()) for tag in tags.split(";")):
-                return kernels
-    return None
+    """The kernels whose tags fit the classes `pos` best, the first class counting most, None if
+    no tag fits: for noun and adjective (名;形動) fits both and wins over (名)."""
+    fits = [[any(code in TAG_POS.get(tag, ()) for tag in tags.split(";")) for code in pos]
+            for tags, _ in groups]
+    best = max(fits, default=[])
+    return groups[fits.index(best)][1] if any(best) else None
 
 
 def untag_kernels(pattern: str, entries: list[list[str]]) -> str | None:

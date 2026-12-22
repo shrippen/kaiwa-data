@@ -850,4 +850,115 @@ various information fields.
 <gloss xml:lang="swe">äta</gloss>
 </sense>
 </entry>
+<entry>
+<ent_seq>1407980</ent_seq>
+<k_ele>
+<keb>多分</keb>
+<ke_pri>ichi1</ke_pri>
+<ke_pri>news1</ke_pri>
+<ke_pri>nf13</ke_pri>
+</k_ele>
+<r_ele>
+<reb>たぶん</reb>
+<re_pri>ichi1</re_pri>
+<re_pri>news1</re_pri>
+<re_pri>nf13</re_pri>
+</r_ele>
+<sense>
+<pos>&adv;</pos>
+<gloss>probably</gloss>
+<gloss>likely</gloss>
+<gloss>perhaps</gloss>
+<gloss>maybe</gloss>
+</sense>
+<sense>
+<pos>&adj-no;</pos>
+<pos>&adj-na;</pos>
+<gloss>a lot of</gloss>
+<gloss>much</gloss>
+<gloss>many</gloss>
+<gloss>considerable</gloss>
+<gloss>large (amount)</gloss>
+<gloss>generous</gloss>
+</sense>
+<sense>
+<gloss xml:lang="dut">waarschijnlijk</gloss>
+<gloss xml:lang="dut">wellicht</gloss>
+<gloss xml:lang="dut">allicht</gloss>
+<gloss xml:lang="dut">misschien</gloss>
+<gloss xml:lang="dut">denkelijk</gloss>
+<gloss xml:lang="dut">vermoedelijk</gloss>
+<gloss xml:lang="dut">wel</gloss>
+</sense>
+<sense>
+<gloss xml:lang="dut">veel</gloss>
+<gloss xml:lang="dut">heel wat</gloss>
+<gloss xml:lang="dut">ruim voldoende</gloss>
+<gloss xml:lang="dut">in ruime</gloss>
+<gloss xml:lang="dut">hoge</gloss>
+<gloss xml:lang="dut">grote</gloss>
+<gloss xml:lang="dut">sterke</gloss>
+<gloss xml:lang="dut">belangrijke mate</gloss>
+<gloss xml:lang="dut">genoeg</gloss>
+<gloss xml:lang="dut">ruimschoots</gloss>
+<gloss xml:lang="dut">rijkelijk</gloss>
+<gloss xml:lang="dut">niet afgemeten</gloss>
+<gloss xml:lang="dut">grotendeels</gloss>
+<gloss xml:lang="dut">{form.} grotelijks</gloss>
+</sense>
+<sense>
+<gloss xml:lang="dut">royaal</gloss>
+<gloss xml:lang="dut">gul</gloss>
+<gloss xml:lang="dut">flink</gloss>
+<gloss xml:lang="dut">fors</gloss>
+<gloss xml:lang="dut">ferm</gloss>
+<gloss xml:lang="dut">ruim</gloss>
+<gloss xml:lang="dut">mild</gloss>
+<gloss xml:lang="dut">rijkelijk</gloss>
+<gloss xml:lang="dut">omvangrijk</gloss>
+<gloss xml:lang="dut">aanzienlijk</gloss>
+</sense>
+<sense>
+<gloss xml:lang="fre">peut-être</gloss>
+<gloss xml:lang="fre">probablement</gloss>
+</sense>
+<sense>
+<gloss xml:lang="ger">eine Menge</gloss>
+<gloss xml:lang="ger">viel</gloss>
+<gloss xml:lang="ger">wahrscheinlich</gloss>
+<gloss xml:lang="ger">vermutlich</gloss>
+<gloss xml:lang="ger">wohl</gloss>
+<gloss xml:lang="ger">möglicherweise</gloss>
+<gloss xml:lang="ger">hoffentlich</gloss>
+</sense>
+<sense>
+<gloss xml:lang="ger">eine Menge</gloss>
+<gloss xml:lang="ger">viel</gloss>
+</sense>
+<sense>
+<gloss xml:lang="hun">talán</gloss>
+<gloss xml:lang="hun">várhatóan</gloss>
+</sense>
+<sense>
+<gloss xml:lang="rus">вероятно, по всей вероятности</gloss>
+<gloss xml:lang="rus">много</gloss>
+<gloss xml:lang="rus">{～の} много (чего-л.); большой (напр. о вознаграждении)</gloss>
+<gloss xml:lang="rus">(ср.) ごたぶん</gloss>
+</sense>
+<sense>
+<gloss xml:lang="slv">najbrž</gloss>
+<gloss xml:lang="slv">verjetno</gloss>
+<gloss xml:lang="slv">morda</gloss>
+</sense>
+<sense>
+<gloss xml:lang="spa">tal vez</gloss>
+<gloss xml:lang="spa">quizás</gloss>
+<gloss xml:lang="spa">probablemente</gloss>
+</sense>
+<sense>
+<gloss xml:lang="spa">generoso</gloss>
+<gloss xml:lang="spa">mucho</gloss>
+<gloss xml:lang="spa">muchos</gloss>
+</sense>
+</entry>
 </JMdict>
