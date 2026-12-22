@@ -1,6 +1,7 @@
 """Tests for build.py on small excerpts of the real sources (tests/fixtures)."""
 
 import json
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -45,7 +46,12 @@ class BuildTest(unittest.TestCase):
             self.assertTrue(attribution)
         created = dict(self.q("SELECT id, created FROM source"))
         self.assertRegex(created["jmdict"], r"^\d{4}-\d{2}-\d{2}$")
-        self.assertEqual(created["kanjium"], "2024-06-16")
+        self.assertEqual(created["kanjium"], build.KANJIUM_DATE)
+
+    def test_kanjium_date_belongs_to_the_pinned_commit(self):
+        fetch = (Path(build.__file__).parent / "fetch.sh").read_text(encoding="utf-8")
+        [commit] = re.findall(r"mifunetoshiro/kanjium/([0-9a-f]{40})", fetch)
+        self.assertEqual((commit[:7], build.KANJIUM_DATE), ("685d4d7", "2024-06-16"))
 
     def test_pos_keeps_entity_codes(self):
         [(pos,)] = self.q(

@@ -13,7 +13,7 @@ terms apply to the data package only (Kaiwa ADR-007).
 ## Build
 
 ```sh
-./fetch.sh            # current sources into src/
+./fetch.sh            # sources into src/
 ./package.sh 0.2.0    # dist/kaiwa-data-0.2.0.tar.bz2 and its .sha256
 python3 -m unittest discover -s tests -t .
 ```
@@ -23,8 +23,9 @@ Only the Python standard library is needed. A full build takes about half a minu
 ## Releases
 
 A tag `v<version>` on Gitea reaches GitHub through the push mirror; GitHub Actions builds the
-package from the sources of that day and attaches it to the release, with size, SHA-256 and
-the date of each source in the notes.
+package and attaches it to the release, with size, SHA-256 and
+the date of each source in the notes. JMdict, JMnedict and KANJIDIC2 are those of that day,
+Kanjium and the tanos lists fixed states (`fetch.sh`).
 
 ## Schema (version 2)
 
