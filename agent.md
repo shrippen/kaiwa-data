@@ -2,8 +2,9 @@
 
 The rules for all shrippen repositories are in `RULES.md` (writing, code, commits, bug
 fixes, repository). It is a synced copy from the rules repository (`tools/sync-rules.sh`);
-do not edit it here. This file holds only what is particular to this repository. A Claude
-Code session with the global `CLAUDE.md` has the rules already and does not read it again.
+do not edit it here. This file holds what is particular to this repository and how its PRs
+are reviewed; the skill `pr-review` of the rules repository goes first where they differ. A
+Claude Code session with the global `CLAUDE.md` has the rules already.
 
 kaiwa-data builds the language data package of Kaiwa (`shrippen/Kaiwa`, ADR-007, /LD050/):
 JMdict, KANJIDIC2 and Kanjium accents as one SQLite file.
