@@ -2,11 +2,11 @@
 
 Language data for [Kaiwa](https://git.arianw.de/shrippen/Kaiwa), the Japanese conversation
 trainer: dictionary (JMdict), names (JMnedict), kanji (KANJIDIC2, their
-parts from KRADFILE), pitch accents (Kanjium) and the JLPT word lists of tanos.co.uk in one SQLite
-file, `kaiwa-dict.sqlite`. Kaiwa offers it for download only after the learner asks for it and
+parts from KRADFILE), pitch accents (Kanjium), the JLPT word lists of tanos.co.uk and example
+sentences (Tatoeba) in one SQLite file, `kaiwa-dict.sqlite`. Kaiwa offers it for download only after the learner asks for it and
 checks it against the SHA-256 of the release.
 
-The data is CC BY-SA 4.0 (the tanos lists in it are CC BY) (see [NOTICE](NOTICE) and [LICENSE-DATA](LICENSE-DATA)); the build
+The data is CC BY-SA 4.0 (in it, the tanos lists are CC BY, the Tatoeba sentences CC BY 2.0 FR) (see [NOTICE](NOTICE) and [LICENSE-DATA](LICENSE-DATA)); the build
 scripts are MIT ([LICENSE](LICENSE)). Code and data are kept apart this way so the share-alike
 terms apply to the data package only (Kaiwa ADR-007).
 
@@ -43,9 +43,12 @@ the date of each source in the notes.
 | `jlpt` | tanos: `word`, `reading`, `level` (5 = N5 … 1 = N1); an estimate by one person, a source for Kaiwa's own level, not an official list |
 | `kanji` | `literal`, `grade`, `strokes`, `freq`, `jlpt_old` (the pre-2010 four levels), `onyomi`, `kunyomi`, `meanings` (English) |
 | `kanji_part` | KRADFILE: `literal`, `ord`, `part`: the visible parts of a kanji (休: ⺅ 木), JIS X 0208 kanji only (6,355); a kanji that is itself an element has itself as a part (食: 食). Some parts are no kanji and not in `kanji`: radicals (⺅), katakana (ノ) and `｜` |
+| `example` | `entry`, `ord`, `sentence`, `sense`: up to five Japanese sentences that show the use of an entry, those with a German translation first, then the shortest. Only pairs of a Japanese and an English sentence that Tatoeba's index marks as checked for that word; the Japanese one has at most 30 characters. `sense` is the `ord` of the English sense shown, as the index counts them, NULL if it does not say; the index can lag behind JMdict. The content is not filtered |
+| `sentence` | Tatoeba: `id` (`https://tatoeba.org/sentences/show/<id>`), `lang` (`ja`, `en`, `de`), `text`, `author`. The licence asks to name the author where the sentence is shown; NULL: nobody owns it there, name Tatoeba and the id |
+| `sentence_translation` | `sentence` (Japanese), `translation`: one English one each, one German one where Tatoeba links it (not checked) |
 
 Version 2 (0.2.0) added `name` and `jlpt`; the version 1 tables are unchanged.
-Version 3 adds `kanji_part`; the version 2 tables are unchanged.
+Version 3 adds `kanji_part`, `example`, `sentence` and `sentence_translation`; the version 2 tables are unchanged.
 
 Lookup: find the entry through `form.text` (index), then its senses in the UI language and,
 if there are none, in English (marked as such in the app).

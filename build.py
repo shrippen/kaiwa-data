@@ -2,12 +2,12 @@
 """Build Kaiwa's language data package (kaiwa-data, ADR-007 in Kaiwa).
 
 Reads JMdict (all languages), JMnedict (names), KANJIDIC2, the Kanjium accent list, the JLPT
-word lists of tanos.co.uk (archived pages) and KRADFILE (parts of kanji) and writes one SQLite
-file that the app opens read-only. Only the standard library is used, so the build runs anywhere.
+word lists of tanos.co.uk (archived pages), KRADFILE (parts of kanji) and Tatoeba (example
+sentences) and writes one SQLite file that the app opens read-only. Only the standard library is used, so the build runs anywhere.
 
     python3 build.py --jmdict JMdict.gz --jmnedict JMnedict.xml.gz --kanjidic kanjidic2.xml.gz \
         --accents accents.txt --tanos src/tanos --kradfile kradfile.gz \
-        --out kaiwa-dict.sqlite --version 0.2.0
+        --tatoeba src/tatoeba --out kaiwa-dict.sqlite --version 0.2.0
 
 The schema is described in README.md; `SCHEMA_VERSION` changes whenever a reader has to change.
 """
@@ -15,12 +15,14 @@ The schema is described in README.md; `SCHEMA_VERSION` changes whenever a reader
 from __future__ import annotations
 
 import argparse
+import bz2
 import datetime
 import gzip
 import json
 import re
 import sqlite3
 import sys
+import tarfile
 import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -78,7 +80,19 @@ SOURCES = [
         "attribution": "Michael Raine, James Breen and the Electronic Dictionary Research and "
                        "Development Group (EDRDG)",
     },
+    {
+        "id": "tatoeba",
+        "name": "Tatoeba example sentences",
+        "url": "https://tatoeba.org",
+        "licence": "CC BY 2.0 FR",
+        "attribution": "Tatoeba contributors, named per sentence in the table sentence; "
+                       "word index by the EDRDG",
+    },
 ]
+
+# Longest example sentence in characters, and how many a word gets at most.
+MAX_SENTENCE = 30
+MAX_EXAMPLES = 5
 
 SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -134,6 +148,22 @@ CREATE TABLE kanji_part (
     literal TEXT NOT NULL REFERENCES kanji(literal), ord INTEGER NOT NULL, part TEXT NOT NULL,
     PRIMARY KEY (literal, ord)
 );
+-- Sentences of Tatoeba; id is the one there (https://tatoeba.org/sentences/show/<id>). lang: 'ja',
+-- 'en' or 'de'. author: the member who owns the sentence, to be named with it; NULL if none does.
+CREATE TABLE sentence (
+    id INTEGER PRIMARY KEY, lang TEXT NOT NULL, text TEXT NOT NULL, author TEXT
+);
+CREATE TABLE sentence_translation (
+    sentence INTEGER NOT NULL REFERENCES sentence(id),
+    translation INTEGER NOT NULL REFERENCES sentence(id), PRIMARY KEY (sentence, translation)
+);
+-- Japanese sentences that show the use of an entry, best first. sense: the ord of the English sense
+-- it shows, as Tatoeba's index counts them; NULL if the index does not say.
+CREATE TABLE example (
+    entry INTEGER NOT NULL REFERENCES entry(id), ord INTEGER NOT NULL,
+    sentence INTEGER NOT NULL REFERENCES sentence(id), sense INTEGER,
+    PRIMARY KEY (entry, ord)
+);
 """
 
 # Smallest package still taken for complete: name -> (row count, minimum). An error page or a
@@ -143,6 +173,10 @@ MIN_ROWS = {
     "entry": ("SELECT count(*) FROM entry", 197_000),
     "form": ("SELECT count(*) FROM form", 450_000),
     "sense en": ("SELECT count(*) FROM sense WHERE lang = 'en'", 230_000),
+    "example": ("SELECT count(*) FROM example", 34_000),
+    "sentence ja": ("SELECT count(*) FROM sentence WHERE lang = 'ja'", 29_000),
+    "sentence en": ("SELECT count(*) FROM sentence WHERE lang = 'en'", 28_600),
+    "sentence de": ("SELECT count(*) FROM sentence WHERE lang = 'de'", 5_200),
     "sense de": ("SELECT count(*) FROM sense WHERE lang = 'de'", 150_000),
     "name": ("SELECT count(*) FROM name", 670_000),
     "accent": ("SELECT count(*) FROM accent", 111_000),
@@ -464,6 +498,107 @@ def load_kradfile(db: sqlite3.Connection, path: Path) -> str:
     return created.date().isoformat()
 
 
+# A word of a sentence in Tatoeba's Japanese index that is marked (~) as a good and checked example:
+# 家(いえ)[01]{家}~ → 家, いえ; the reading may be a JMdict number instead: 解ける(#1198910)~
+CHECKED_WORD = re.compile(
+    r"([^(\[{~|]+)(?:\|\d+)?(?:\(([^)]*)\))?(?:\[(\d+)\])?(?:\{[^}]*\})?~")
+
+
+def indexed_entry(db: sqlite3.Connection, word: str, hint: str) -> int | None:
+    """The one entry a word of the index means, None if there is none or several."""
+    if hint.startswith("#"):
+        found = db.execute("SELECT id FROM entry WHERE id = ?", (int(hint[1:]),)).fetchall()
+    elif hint:
+        found = db.execute(
+            "SELECT DISTINCT w.entry FROM form w JOIN form r ON r.entry = w.entry "
+            "WHERE w.text = ? AND r.kind = 'r' AND r.text = ?", (word, hint)).fetchall()
+    else:
+        found = db.execute("SELECT DISTINCT entry FROM form WHERE text = ?", (word,)).fetchall()
+    return found[0][0] if len(found) == 1 else None
+
+
+def read_index(db: sqlite3.Connection, path: Path):
+    """{entry: {Japanese sentence: (English sentence, sense)}} of the checked words, and the
+    file's date."""
+    uses: dict[int, dict[int, tuple]] = {}
+    with tarfile.open(path) as tar:
+        member = tar.next()
+        created = datetime.datetime.fromtimestamp(member.mtime, datetime.timezone.utc)
+        for line in tar.extractfile(member).read().decode("utf-8").splitlines():
+            sentence, english, words = line.split("\t")
+            # A sentence can have more lines without an English one (0 or -1): no checked pair.
+            if int(english) <= 0:
+                continue
+
+            for word in words.split():
+                m = CHECKED_WORD.fullmatch(word)
+                entry = indexed_entry(db, m.group(1), m.group(2) or "") if m else None
+                if entry is not None:
+                    sense = int(m.group(3)) - 1 if m.group(3) else None
+                    uses.setdefault(entry, {})[int(sentence)] = (int(english), sense)
+    return uses, created.date().isoformat()
+
+
+def read_sentences(path: Path, wanted) -> dict[int, tuple[str, str | None]]:
+    """{id: (text, author)} for the wanted sentences of one language."""
+    found = {}
+    with bz2.open(path, "rt", encoding="utf-8", newline="\n") as f:
+        for line in f:
+            id_, _, text, author = line.rstrip("\n").split("\t")[:4]
+            if int(id_) in wanted:
+                found[int(id_)] = (text, None if author == "\\N" else author)
+    return found
+
+
+def german_translations(folder: Path, japanese: dict) -> dict[int, tuple]:
+    """{Japanese sentence: (id, text, author)}, the oldest one where several are linked."""
+    links: dict[int, list[int]] = {}
+    with bz2.open(folder / "jpn-deu_links.tsv.bz2", "rt") as f:
+        for line in f:
+            sentence, german = map(int, line.split())
+            if sentence in japanese:
+                links.setdefault(sentence, []).append(german)
+
+    texts = read_sentences(folder / "deu_sentences_detailed.tsv.bz2",
+                           {g for ids in links.values() for g in ids})
+    return {s: (min(known), *texts[min(known)])
+            for s, ids in links.items() if (known := texts.keys() & set(ids))}
+
+
+def load_tatoeba(db: sqlite3.Connection, folder: Path) -> str:
+    """Short sentences for the entries of JMdict, which has to be in `db`: only those marked as
+    checked, with their English and, where linked, a German translation."""
+    uses, created = read_index(db, folder / "jpn_indices.tar.bz2")
+    pairs = {s: e for sentences in uses.values() for s, (e, _) in sentences.items()}
+    texts = read_sentences(folder / "eng_sentences_detailed.tsv.bz2", set(pairs.values()))
+    english = {s: (e, *texts[e]) for s, e in pairs.items() if e in texts}
+    japanese = {s: (s, text, author) for s, (text, author) in read_sentences(
+        folder / "jpn_sentences_detailed.tsv.bz2", english.keys()).items()
+        if len(text) <= MAX_SENTENCE}
+    german = german_translations(folder, japanese)
+
+    examples = []
+    for entry, sentences in uses.items():
+        # Those with a German translation first, then the shortest.
+        best = sorted(japanese.keys() & sentences.keys(),
+                      key=lambda s: (s not in german, len(japanese[s][1]), s))
+        examples += [(entry, i, s, sentences[s][1]) for i, s in enumerate(best[:MAX_EXAMPLES])]
+    db.executemany("INSERT INTO example VALUES (?,?,?,?)", examples)
+
+    used = {s for _, _, s, _ in examples}
+    for lang, known in (("ja", japanese), ("en", english), ("de", german)):
+        # One translation can belong to several Japanese sentences.
+        rows = {known[s] for s in used & known.keys()}
+        db.executemany("INSERT INTO sentence VALUES (?,?,?,?)",
+                       [(id_, lang, text, author) for id_, text, author in sorted(rows)])
+    for known in (english, german):
+        db.executemany("INSERT INTO sentence_translation VALUES (?,?)",
+                       [(s, known[s][0]) for s in sorted(used & known.keys())])
+    print(f"Tatoeba: {len(used)} sentences, {len(used & german.keys())} with German",
+          file=sys.stderr)
+    return created
+
+
 def kanjidic_date(path: Path) -> str | None:
     with open_text(path) as f:
         for _ in range(2000):
@@ -486,7 +621,7 @@ def check_rows(db: sqlite3.Connection, min_rows: dict):
 
 
 def fill(db: sqlite3.Connection, jmdict: Path, kanjidic: Path, accents: Path, version: str,
-         jmnedict: Path, tanos: Path, kradfile: Path, min_rows: dict):
+         jmnedict: Path, tanos: Path, kradfile: Path, tatoeba: Path, min_rows: dict):
     db.executescript(SCHEMA)
     created = {
         "jmdict": load_jmdict(db, jmdict),
@@ -495,6 +630,7 @@ def fill(db: sqlite3.Connection, jmdict: Path, kanjidic: Path, accents: Path, ve
         "jmnedict": load_jmnedict(db, jmnedict),
         "tanos": "2020",
         "kradfile": load_kradfile(db, kradfile),
+        "tatoeba": load_tatoeba(db, tatoeba),
     }
     load_accents(db, accents)
     load_tanos(db, tanos)
@@ -513,12 +649,13 @@ def fill(db: sqlite3.Connection, jmdict: Path, kanjidic: Path, accents: Path, ve
 
 
 def build(jmdict: Path, kanjidic: Path, accents: Path, out: Path, version: str,
-          jmnedict: Path, tanos: Path, kradfile: Path, min_rows: dict = MIN_ROWS):
+          jmnedict: Path, tanos: Path, kradfile: Path, tatoeba: Path, min_rows: dict = MIN_ROWS):
     if out.exists():
         out.unlink()
     db = sqlite3.connect(out)
     try:
-        fill(db, jmdict, kanjidic, accents, version, jmnedict, tanos, kradfile, min_rows)
+        fill(db, jmdict, kanjidic, accents, version, jmnedict, tanos, kradfile, tatoeba,
+             min_rows)
     except BaseException:
         # No half package may stay behind, whatever stopped the build.
         db.close()
@@ -535,11 +672,12 @@ def main(argv=None):
     p.add_argument("--accents", type=Path, required=True)
     p.add_argument("--tanos", type=Path, required=True, help="folder with n5.html … n1.html")
     p.add_argument("--kradfile", type=Path, required=True)
+    p.add_argument("--tatoeba", type=Path, required=True, help="folder with the Tatoeba exports")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--version", required=True)
     a = p.parse_args(argv)
     build(a.jmdict, a.kanjidic, a.accents, a.out, a.version, a.jmnedict, a.tanos,
-          a.kradfile)
+          a.kradfile, a.tatoeba)
 
 
 if __name__ == "__main__":

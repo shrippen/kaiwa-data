@@ -25,6 +25,13 @@ It is derived from:
   https://www.edrdg.org/krad/kradinf.html
   Where the file writes a kanji in place of a part, the part its header names is stored.
 
+- Example sentences and their translations by the contributors of Tatoeba,
+  https://tatoeba.org, licensed CC BY 2.0 FR
+  (https://creativecommons.org/licenses/by/2.0/fr/). They stay under that licence. The
+  author of each sentence and its number on Tatoeba are in the table `sentence`. Many
+  Japanese and English ones come from the Tanaka Corpus (public domain); the word index is
+  maintained at Tatoeba for the EDRDG dictionaries. A selection, texts unchanged.
+
 Changes: the sources were converted to SQLite, reduced to the fields Kaiwa uses
 (see README.md), full-width digits in accent entries were normalised (NFKC), and
 accents given per word class were merged, those of the class in JMdict first.
