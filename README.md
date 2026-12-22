@@ -24,7 +24,7 @@ Only the Python standard library is needed. A full build takes about half a minu
 
 A tag `v<version>` on Gitea reaches GitHub through the push mirror; GitHub Actions builds the
 package from the sources of that day and attaches it to the release, with size, SHA-256 and
-the date of each source in the notes.
+the date of each source in the notes. Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Schema (version 2)
 
