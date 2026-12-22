@@ -1,10 +1,12 @@
 """Tests for build.py on small excerpts of the real sources (tests/fixtures)."""
 
+import io
 import json
 import shutil
 import sqlite3
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 
 import build
@@ -100,6 +102,32 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(self.q("SELECT count(*) FROM accent WHERE word = 'bad'"), [(0,)])
         self.assertEqual(sorted(self.q("SELECT reading, pattern FROM accent WHERE word = '明白'")),
                          [("あからさま", "0,3"), ("めいはく", "0")])
+
+    def test_accents_drop_word_class_tags(self):
+        rows = self.q("SELECT word, reading, pattern FROM accent "
+                      "WHERE word IN ('2つ', '9日', 'お手前', 'かすかす', 'かちかち')")
+        self.assertEqual(sorted(rows), [
+            ("2つ", "ふたつ", "0,3"), ("9日", "ここぬか", "4"), ("9日", "ここのか", "0,4"),
+            ("お手前", "おてまえ", "2,0"),
+            ("かすかす", "かすかす", "1,0"), ("かちかち", "かちかち", "0,1")])
+
+    def test_accents_report_dropped_lines(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript(build.SCHEMA)
+        with redirect_stderr(io.StringIO()) as err:
+            build.load_accents(db, FIX / "accents.txt")
+        db.close()
+        self.assertEqual(err.getvalue(), "Kanjium: 12 accents, 1 lines dropped\n")
+
+    def test_accents_count_unusable_patterns(self):
+        path = Path(self.tmp.name) / "unusable.txt"
+        path.write_text("一\tいち\t\n二\tに\t(名)\n三\tさん\t0,x\n", encoding="utf-8")
+        db = sqlite3.connect(":memory:")
+        db.executescript(build.SCHEMA)
+        with redirect_stderr(io.StringIO()) as err:
+            build.load_accents(db, path)
+        db.close()
+        self.assertEqual(err.getvalue(), "Kanjium: 0 accents, 3 lines dropped\n")
 
     def test_kanji_readings_and_english_meanings(self):
         [(grade, strokes, on, kun, meanings)] = self.q(

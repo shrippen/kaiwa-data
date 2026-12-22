@@ -318,19 +318,38 @@ def kana_key(s: str) -> str:
     return unicodedata.normalize("NFKC", s)
 
 
+KERNELS = re.compile(r"[0-9]+(,[0-9]+)*")
+# Word class in front of a kernel: (副)0,(名;形動)3
+POS_TAG = re.compile(r"\([^)]*\)(?=[0-9])")
+
+
+def accent_kernels(pattern: str) -> str | None:
+    """The pattern as plain kernels, e.g. (副)1,0,(形動)0 → 1,0; None if it has other content."""
+    if KERNELS.fullmatch(pattern):
+        return pattern
+
+    untagged = POS_TAG.sub("", pattern)
+    if not KERNELS.fullmatch(untagged):
+        return None
+
+    # Word classes often share a kernel; keep the first, which the reader shows as the target.
+    return ",".join(dict.fromkeys(untagged.split(",")))
+
+
 def load_accents(db: sqlite3.Connection, path: Path):
     rows = []
+    dropped = 0
     with open(path, encoding="utf-8") as f:
         for line in f:
             parts = line.rstrip("\n").split("\t")
-            if len(parts) != 3 or not parts[2]:
+            pattern = accent_kernels(parts[2]) if len(parts) == 3 else None
+            if pattern is None:
+                dropped += 1
                 continue
-            word, reading, pattern = parts
-            if not re.fullmatch(r"[0-9]+(,[0-9]+)*", pattern):
-                continue
+            word, reading = parts[:2]
             rows.append((kana_key(word), reading or kana_key(word), pattern))
     db.executemany("INSERT INTO accent VALUES (?,?,?)", rows)
-    print(f"Kanjium: {len(rows)} accents", file=sys.stderr)
+    print(f"Kanjium: {len(rows)} accents, {dropped} lines dropped", file=sys.stderr)
 
 
 def load_kanjidic(db: sqlite3.Connection, path: Path) -> str | None:
