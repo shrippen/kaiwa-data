@@ -34,7 +34,7 @@ Report only findings that matter:
   SCHEMA_VERSION and an updated table in README.md.
 - Licences: data or fixtures without their CC BY-SA attribution (NOTICE).
 - Missing tests for new behaviour.
-- Breaches of the repository rules (agent.md).
+- Breaches of the repository rules (agent.md, RULES.md).
 
 Label each finding **Wichtig**, **Kleinigkeit** or **Bestand** as REVIEW.md
 defines them, at the start of its title.
