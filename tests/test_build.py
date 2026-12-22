@@ -45,6 +45,7 @@ class BuildTest(unittest.TestCase):
             self.assertTrue(attribution)
         created = dict(self.q("SELECT id, created FROM source"))
         self.assertRegex(created["jmdict"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(created["kanjium"], "2024-06-16")
 
     def test_pos_keeps_entity_codes(self):
         [(pos,)] = self.q(

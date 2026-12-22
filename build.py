@@ -32,6 +32,9 @@ LANGS = {"eng": "en", "ger": "de"}
 # ichi1, spec1/2, gai1; nf01–nf24 are the halves of news1).
 COMMON = {"news1", "ichi1", "spec1", "spec2", "gai1"}
 
+# Date of the Kanjium commit pinned in fetch.sh; accents.txt itself holds no date.
+KANJIUM_DATE = "2024-06-16"
+
 SOURCES = [
     {
         "id": "jmdict",
@@ -362,7 +365,7 @@ def build(jmdict: Path, kanjidic: Path, accents: Path, out: Path, version: str,
     created = {
         "jmdict": load_jmdict(db, jmdict),
         "kanjidic2": (load_kanjidic(db, kanjidic) or kanjidic_date(kanjidic)),
-        "kanjium": None,
+        "kanjium": KANJIUM_DATE,
         "jmnedict": load_jmnedict(db, jmnedict),
         "tanos": "2020",
     }
