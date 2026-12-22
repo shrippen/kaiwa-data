@@ -1,7 +1,8 @@
 # Working rules for this repository
 
 kaiwa-data builds the language data package of Kaiwa (`shrippen/Kaiwa`, ADR-007, /LD050/):
-JMdict, KANJIDIC2 and Kanjium accents as one SQLite file.
+JMdict (words), JMnedict (names), KANJIDIC2 (kanji), Kanjium (accents) and the JLPT word lists of
+tanos.co.uk as one SQLite file.
 
 - Code (build.py, scripts, tests) is MIT, the package and the fixtures are CC BY-SA 4.0 (NOTICE).
 - Run `python3 -m unittest discover -s tests -t .` before every commit.
