@@ -1,10 +1,16 @@
 # Working rules for this repository
 
+The rules for all shrippen repositories are in `RULES.md` (writing, code, commits, bug
+fixes, repository). It is a synced copy from the rules repository (`tools/sync-rules.sh`);
+do not edit it here. This file holds only what is particular to this repository. A Claude
+Code session with the global `CLAUDE.md` has the rules already and does not read it again.
+
 kaiwa-data builds the language data package of Kaiwa (`shrippen/Kaiwa`, ADR-007, /LD050/):
 JMdict, KANJIDIC2 and Kanjium accents as one SQLite file.
 
 - Code (build.py, scripts, tests) is MIT, the package and the fixtures are CC BY-SA 4.0 (NOTICE).
-- Run `python3 -m unittest discover -s tests -t .` before every commit.
+- Run `python3 -m unittest discover -s tests -t .` and `pipx run tools/structure-check.py`
+  (known excess in `structure.baseline`) before every commit; the CI runs both.
 - A change Kaiwa's reader must follow raises `SCHEMA_VERSION` in build.py and the table in README.md.
 - This repository lives on Gitea (`git.arianw.de`); GitHub is its push mirror. Work on a branch,
   open a PR on Gitea, merge there after green CI and when the review leaves no **Wichtig** open
@@ -22,7 +28,7 @@ JMdict, KANJIDIC2 and Kanjium accents as one SQLite file.
   - Each **Wichtig** is fixed, or answered in the PR with a reason.
   - PR-Agent sees no earlier round. So when an earlier round had a **Wichtig** (open or closed), after PR-Agent's comment (or with answers only, alone) a new Claude agent closes the round: it gets the PR's title and body, the repository, `REVIEW.md`, the open **Wichtig** with the answers, PR-Agent's findings of this round, the closed **Wichtig** and how they were closed, and the new commits (`git diff <last reviewed commit>..HEAD`; without new commits, the code at HEAD). It says for each open **Wichtig** whether it is fixed or its answer is accepted, and whether a **Wichtig** PR-Agent raises again is one already closed (fixed, answer accepted or decided by the owner; it stays closed unless the agent shows it is not fixed). Its count holds every **Wichtig** still open, PR-Agent's new ones included. It posts like a review, heading `## Claude-Review (offene Wichtig) zu <commit>`. An answer it does not accept goes to the owner, who decides in words. With the fallback, one new agent does both: the review of the new commits and the open **Wichtig**.
   - After a rebase, a merge of the base or a change of the PR's base branch a new round is due, also without a new commit, against the new base; a Claude agent of that round (closing or fallback) gets the whole diff against the new base (`git diff <base>...HEAD`) in place of the new commits. Every round counts, also one with answers only: after three rounds that still leave a **Wichtig** open, stop and rethink the approach with the owner.
-  - Merge only when the last round covers the PR's latest commit against its current base branch (the branch by name; the base moving on alone needs no new round) and leaves no **Wichtig** open (its closing agent's count, or PR-Agent's comment when no earlier round had a **Wichtig**), and CI is green on the PR's latest commit: `github / test` from the GitHub mirror (`.github/workflows/ci.yml`, the unit tests, on every push) shows success there. No status there yet means wait, not merge; if it never comes, check the mirror or ask the owner. PR-Agent's status does not count here.
+  - Merge only when the last round covers the PR's latest commit against its current base branch (the branch by name; the base moving on alone needs no new round) and leaves no **Wichtig** open (its closing agent's count, or PR-Agent's comment when no earlier round had a **Wichtig**), and CI is green on the PR's latest commit: `github / test` from the GitHub mirror (`.github/workflows/ci.yml`, structure limits and unit tests, on every push) shows success there. No status there yet means wait, not merge; if it never comes, check the mirror or ask the owner. PR-Agent's status does not count here.
   - Before the merge, the owner confirms in words, not by reading code, a PR that changes CI or release workflows (`.gitea/`, `.github/`, `package.sh`), this review rule (`agent.md`, `REVIEW.md`), secrets or what is published (a release, a tag, a new public page, site or package; rebuilding what is already published does not count).
   - `REVIEW.md` in the repository root says what failure looks like here, what to check in particular, what to skip and how to report. A repository without one gets it in its next PR.
 - PR-Agent's status is not a CI check. The owner may post `/review` at any time (PR-Agent takes no other command here); the merge waits for that run and handles its findings like a round's. Owner and session post from the same account, so a run that fails is handled the same whoever posted `/review`: as above, once more, then the fallback.
