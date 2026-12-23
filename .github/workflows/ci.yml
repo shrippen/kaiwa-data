@@ -1,4 +1,4 @@
-# CI: converter tests on excerpts of the real sources (tests/fixtures).
+# CI: structure limits and converter tests on excerpts of the real sources (tests/fixtures).
 #
 # Public mirror: Gitea pushes every branch and tag here on each commit.
 # This runs the checks and reports them back to the commit on Gitea as
@@ -41,6 +41,8 @@ jobs:
         env:
           GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
       - uses: actions/checkout@v4
+      - name: Structure limits
+        run: pipx run tools/structure-check.py
       - name: Test
         run: python3 -m unittest discover -s tests -t . -v
 
