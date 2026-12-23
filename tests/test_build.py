@@ -1,6 +1,7 @@
 """Tests for build.py on small excerpts of the real sources (tests/fixtures)."""
 
 import json
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -10,14 +11,28 @@ import build
 
 FIX = Path(__file__).parent / "fixtures"
 
+# What the excerpts in tests/fixtures yield; build.MIN_ROWS is meant for the full sources.
+FIXTURE_ROWS = {
+    "entry": 4, "form": 13, "sense en": 8, "sense de": 6, "name": 5, "accent": 6, "kanji": 2,
+    "entity": 267, "jlpt N1": 11, "jlpt N2": 12, "jlpt N3": 11, "jlpt N4": 11, "jlpt N5": 11,
+}
+
+
+def fixture_min_rows():
+    return {name: (sql, FIXTURE_ROWS[name]) for name, (sql, _) in build.MIN_ROWS.items()}
+
+
+def build_fixtures(out, accents=FIX / "accents.txt", tanos=FIX / "tanos"):
+    build.build(FIX / "JMdict.xml", FIX / "kanjidic2.xml", accents, out, "9.9.9",
+                FIX / "JMnedict.xml", tanos, min_rows=fixture_min_rows())
+
 
 class BuildTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         out = Path(cls.tmp.name) / "kaiwa-dict.sqlite"
-        build.build(FIX / "JMdict.xml", FIX / "kanjidic2.xml", FIX / "accents.txt", out, "9.9.9",
-                    FIX / "JMnedict.xml", FIX / "tanos")
+        build_fixtures(out)
         cls.db = sqlite3.connect(out)
 
     @classmethod
@@ -123,6 +138,55 @@ class BuildTest(unittest.TestCase):
             "<tr><td>見る  観る</td><td>みる</td><td>to see</td></tr>"))
         self.assertEqual(rows, [("方", "かた"), ("方", "がた"), ("ああ", "ああ"),
                                 ("何", "なん"), ("何", "なに"), ("見る", "みる"), ("観る", "みる")])
+
+
+class IncompleteSourceTest(unittest.TestCase):
+    """An error page or a part of a source must not become a package."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.out = self.dir / "kaiwa-dict.sqlite"
+
+    def tanos_with(self, level, page):
+        folder = shutil.copytree(FIX / "tanos", self.dir / "tanos")
+        (folder / f"n{level}.html").write_text(page, encoding="utf-8")
+        return folder
+
+    def test_page_without_table_aborts_and_is_named(self):
+        tanos = self.tanos_with(3, "<html><body>503 Service Unavailable</body></html>")
+        with self.assertRaisesRegex(ValueError, "jlpt N3: 0 rows, expected at least 11"):
+            build_fixtures(self.out, tanos=tanos)
+        self.assertFalse(self.out.exists())
+
+    def test_truncated_accents_abort(self):
+        accents = self.dir / "accents.txt"
+        lines = (FIX / "accents.txt").read_text(encoding="utf-8").splitlines(keepends=True)
+        accents.write_text("".join(lines[:3]), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "accent: 3 rows, expected at least 6"):
+            build_fixtures(self.out, accents=accents)
+        self.assertFalse(self.out.exists())
+
+    def test_every_short_table_is_reported(self):
+        accents = self.dir / "accents.txt"
+        accents.write_text("", encoding="utf-8")
+        tanos = self.tanos_with(1, "")
+        with self.assertRaisesRegex(ValueError, "(?s)accent: 0 rows.*jlpt N1: 0 rows"):
+            build_fixtures(self.out, accents=accents, tanos=tanos)
+
+    def test_failing_loader_leaves_no_file(self):
+        with self.assertRaises(FileNotFoundError):
+            build_fixtures(self.out, tanos=self.dir / "missing")
+        self.assertFalse(self.out.exists())
+
+    def test_main_requires_the_full_amounts(self):
+        args = ["--jmdict", str(FIX / "JMdict.xml"), "--jmnedict", str(FIX / "JMnedict.xml"),
+                "--kanjidic", str(FIX / "kanjidic2.xml"), "--accents", str(FIX / "accents.txt"),
+                "--tanos", str(FIX / "tanos"), "--out", str(self.out), "--version", "9.9.9"]
+        with self.assertRaisesRegex(ValueError, "entry: 4 rows"):
+            build.main(args)
+        self.assertFalse(self.out.exists())
 
 
 if __name__ == "__main__":

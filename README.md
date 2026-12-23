@@ -19,6 +19,8 @@ python3 -m unittest discover -s tests -t .
 ```
 
 Only the Python standard library is needed. A full build takes about half a minute.
+It aborts without output if a source yields fewer rows than `MIN_ROWS` in `build.py` (error page,
+partial download).
 
 ## Releases
 

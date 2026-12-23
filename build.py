@@ -120,6 +120,25 @@ CREATE TABLE kanji (
 );
 """
 
+# Smallest package still taken for complete: name -> (row count, minimum). An error page or a
+# part of a download otherwise yields a smaller package without any error.
+# Minimums are about 90 % of the full build (e.g. 219549 entries; N5 687 words in 0.2.0).
+MIN_ROWS = {
+    "entry": ("SELECT count(*) FROM entry", 197_000),
+    "form": ("SELECT count(*) FROM form", 450_000),
+    "sense en": ("SELECT count(*) FROM sense WHERE lang = 'en'", 230_000),
+    "sense de": ("SELECT count(*) FROM sense WHERE lang = 'de'", 150_000),
+    "name": ("SELECT count(*) FROM name", 670_000),
+    "accent": ("SELECT count(*) FROM accent", 111_000),
+    "kanji": ("SELECT count(*) FROM kanji", 11_800),
+    "entity": ("SELECT count(*) FROM entity", 240),
+    "jlpt N5": ("SELECT count(*) FROM jlpt WHERE level = 5", 610),
+    "jlpt N4": ("SELECT count(*) FROM jlpt WHERE level = 4", 530),
+    "jlpt N3": ("SELECT count(*) FROM jlpt WHERE level = 3", 1_650),
+    "jlpt N2": ("SELECT count(*) FROM jlpt WHERE level = 2", 1_640),
+    "jlpt N1": ("SELECT count(*) FROM jlpt WHERE level = 1", 3_120),
+}
+
 ENTITY_DECL = re.compile(r'<!ENTITY\s+(\S+)\s+"([^"]*)">')
 CREATED = re.compile(r"<!--\s*(?:JMdict|JMnedict|Kanjidic2?|kanjidic2?)\s+created:\s*([0-9-]+)\s*-->", re.I)
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
@@ -353,11 +372,19 @@ def kanjidic_date(path: Path) -> str | None:
     return None
 
 
-def build(jmdict: Path, kanjidic: Path, accents: Path, out: Path, version: str,
-          jmnedict: Path, tanos: Path):
-    if out.exists():
-        out.unlink()
-    db = sqlite3.connect(out)
+def check_rows(db: sqlite3.Connection, min_rows: dict):
+    """Raise with every count below its minimum, e.g. "jlpt N3: 0 rows, expected at least 300"."""
+    short = []
+    for name, (sql, minimum) in min_rows.items():
+        [(rows,)] = db.execute(sql)
+        if rows < minimum:
+            short.append(f"{name}: {rows} rows, expected at least {minimum}")
+    if short:
+        raise ValueError("incomplete sources\n" + "\n".join(short))
+
+
+def fill(db: sqlite3.Connection, jmdict: Path, kanjidic: Path, accents: Path, version: str,
+         jmnedict: Path, tanos: Path, min_rows: dict):
     db.executescript(SCHEMA)
     created = {
         "jmdict": load_jmdict(db, jmdict),
@@ -368,6 +395,7 @@ def build(jmdict: Path, kanjidic: Path, accents: Path, out: Path, version: str,
     }
     load_accents(db, accents)
     load_tanos(db, tanos)
+    check_rows(db, min_rows)
     db.executemany("INSERT INTO source VALUES (?,?,?,?,?,?)", [
         (s["id"], s["name"], s["url"], s["licence"], s["attribution"], created[s["id"]])
         for s in SOURCES])
@@ -379,6 +407,20 @@ def build(jmdict: Path, kanjidic: Path, accents: Path, out: Path, version: str,
     ])
     db.commit()
     db.execute("VACUUM")
+
+
+def build(jmdict: Path, kanjidic: Path, accents: Path, out: Path, version: str,
+          jmnedict: Path, tanos: Path, min_rows: dict = MIN_ROWS):
+    if out.exists():
+        out.unlink()
+    db = sqlite3.connect(out)
+    try:
+        fill(db, jmdict, kanjidic, accents, version, jmnedict, tanos, min_rows)
+    except BaseException:
+        # No half package may stay behind, whatever stopped the build.
+        db.close()
+        out.unlink()
+        raise
     db.close()
 
 
