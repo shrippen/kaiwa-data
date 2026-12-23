@@ -20,9 +20,15 @@ It is derived from:
   https://github.com/mifunetoshiro/kanjium, CC BY-SA 4.0; partly derived from
   EDRDG data.
 
+- KRADFILE, the visible parts of the JIS X 0208 kanji, by Michael Raine, James Breen and the
+  EDRDG, used under the Group's licence (CC BY-SA 4.0).
+  https://www.edrdg.org/krad/kradinf.html
+  Where the file writes a kanji in place of a part, the part its header names is stored.
+
 Changes: the sources were converted to SQLite, reduced to the fields Kaiwa uses
 (see README.md), full-width digits in accent entries were normalised (NFKC), and
 accents given per word class were merged, those of the class in JMdict first.
 The date of each source is stored in the table `source` of the database.
 
-The build scripts (build.py, fetch.sh, package.sh, tests) are MIT licensed (LICENSE).
+The build scripts (build.py, fetch.sh, package.sh, tests) are MIT licensed (LICENSE);
+the excerpts in tests/fixtures are under the licences of their sources.

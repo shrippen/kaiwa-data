@@ -31,4 +31,7 @@ for snap in 5:20200728231522 4:20200629172633 3:20200629172607 2:20200629172602 
   fetch "src/tanos/n$level.html" \
     "https://web.archive.org/web/${snap#*:}id_/http://www.tanos.co.uk:80/jlpt/jlpt$level/vocab/"
 done
+# KRADFILE (parts of kanji), under the licence of EDRDG; kradfile2 and kradfile-u are not.
+curl --proto '=https' -sSfL --retry 3 -o src/kradfile.gz \
+  https://www.edrdg.org/pub/Nihongo/kradfile.gz
 ls -l src src/tanos

@@ -1,5 +1,6 @@
 """Tests for build.py on small excerpts of the real sources (tests/fixtures)."""
 
+import gzip
 import io
 import json
 import shutil
@@ -16,7 +17,8 @@ FIX = Path(__file__).parent / "fixtures"
 # What the excerpts in tests/fixtures yield; build.MIN_ROWS is meant for the full sources.
 FIXTURE_ROWS = {
     "entry": 5, "form": 15, "sense en": 10, "sense de": 8, "name": 5, "accent": 7, "kanji": 2,
-    "entity": 267, "jlpt N1": 11, "jlpt N2": 12, "jlpt N3": 11, "jlpt N4": 11, "jlpt N5": 11,
+    "entity": 267, "kanji_part": 9,
+    "jlpt N1": 11, "jlpt N2": 12, "jlpt N3": 11, "jlpt N4": 11, "jlpt N5": 11,
 }
 
 
@@ -26,7 +28,7 @@ def fixture_min_rows():
 
 def build_fixtures(out, accents=FIX / "accents.txt", tanos=FIX / "tanos"):
     build.build(FIX / "JMdict.xml", FIX / "kanjidic2.xml", accents, out, "9.9.9",
-                FIX / "JMnedict.xml", tanos, min_rows=fixture_min_rows())
+                FIX / "JMnedict.xml", tanos, FIX / "kradfile.gz", min_rows=fixture_min_rows())
 
 
 class BuildTest(unittest.TestCase):
@@ -55,7 +57,7 @@ class BuildTest(unittest.TestCase):
     def test_every_source_has_licence_and_attribution(self):
         rows = self.q("SELECT id, licence, attribution FROM source ORDER BY id")
         self.assertEqual([r[0] for r in rows],
-                         ["jmdict", "jmnedict", "kanjidic2", "kanjium", "tanos"])
+                         ["jmdict", "jmnedict", "kanjidic2", "kanjium", "kradfile", "tanos"])
         for id_, licence, attribution in rows:
             # tanos is CC BY (confirmed in the web archive, Kaiwa L-09), the rest CC BY-SA.
             self.assertEqual(licence, "CC BY" if id_ == "tanos" else "CC BY-SA 4.0")
@@ -169,6 +171,28 @@ class BuildTest(unittest.TestCase):
         self.assertIn("た.べる", json.loads(kun))
         self.assertEqual(json.loads(meanings), ["eat", "food"])
 
+    def parts(self, literal):
+        return [r[0] for r in self.q(
+            "SELECT part FROM kanji_part WHERE literal = ? ORDER BY ord", literal)]
+
+    # KRADFILE writes 化 where it means ⺅; its header names the character it stands for.
+    def test_kanji_parts_show_the_element_meant(self):
+        self.assertEqual(self.parts("休"), ["⺅", "木"])
+        self.assertEqual(self.parts("海"), ["⺡", "母", "毋", "𠂉"])
+        self.assertEqual(self.parts("初"), ["⻂", "刀"])
+
+    def test_kradfile_without_its_stand_ins_aborts(self):
+        path = Path(self.tmp.name) / "kradfile.gz"
+        path.write_bytes(gzip.compress("# 化 U-2E85\n休 : 化 木\n".encode("euc_jp")))
+        with self.assertRaisesRegex(ValueError, "0 stand-ins"):
+            build.load_kradfile(sqlite3.connect(":memory:"), path)
+
+    def test_kradfile_date_is_that_of_the_packed_file(self):
+        self.assertEqual(self.q("SELECT created FROM source WHERE id = 'kradfile'"),
+                         [("2023-08-09",)])
+
+    def test_kanji_that_is_an_element_has_itself(self):
+        self.assertEqual(self.parts("食"), ["食"])
 
     # Names (JMnedict) and JLPT levels (tanos), schema 2.
     def test_names_have_kind_and_reading(self):
@@ -243,7 +267,8 @@ class IncompleteSourceTest(unittest.TestCase):
     def test_main_requires_the_full_amounts(self):
         args = ["--jmdict", str(FIX / "JMdict.xml"), "--jmnedict", str(FIX / "JMnedict.xml"),
                 "--kanjidic", str(FIX / "kanjidic2.xml"), "--accents", str(FIX / "accents.txt"),
-                "--tanos", str(FIX / "tanos"), "--out", str(self.out), "--version", "9.9.9"]
+                "--tanos", str(FIX / "tanos"), "--kradfile", str(FIX / "kradfile.gz"),
+                "--out", str(self.out), "--version", "9.9.9"]
         with self.assertRaisesRegex(ValueError, "entry: 5 rows"):
             build.main(args)
         self.assertFalse(self.out.exists())
