@@ -45,6 +45,9 @@ jobs:
         run: pipx run tools/structure-check.py
       - name: Test
         run: python3 -m unittest discover -s tests -t . -v
+      # A wrong heading shows up here, not after the tag.
+      - name: Changelog
+        run: scripts/release-notes.sh --check
 
   # Also runs when test failed or was cancelled, so Gitea never keeps a
   # stale "pending".
