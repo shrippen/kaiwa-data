@@ -24,6 +24,8 @@ partial download).
 
 ## Releases
 
+Changes per version: [CHANGELOG.md](CHANGELOG.md).
+
 A tag `v<version>` on Gitea reaches GitHub through the push mirror; GitHub Actions builds the
 package and attaches it to the release, with size, SHA-256 and
 the date of each source in the notes. JMdict, JMnedict and KANJIDIC2 are those of that day,
