@@ -5,10 +5,12 @@ import io
 import json
 import shutil
 import sqlite3
+import tarfile
 import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
+from unittest import mock
 
 import build
 
@@ -17,7 +19,8 @@ FIX = Path(__file__).parent / "fixtures"
 # What the excerpts in tests/fixtures yield; build.MIN_ROWS is meant for the full sources.
 FIXTURE_ROWS = {
     "entry": 5, "form": 15, "sense en": 10, "sense de": 8, "name": 5, "accent": 7, "kanji": 2,
-    "entity": 267, "kanji_part": 9,
+    "entity": 267, "kanji_part": 9, "example": 9, "sentence ja": 9, "sentence en": 9,
+    "sentence de": 2,
     "jlpt N1": 11, "jlpt N2": 12, "jlpt N3": 11, "jlpt N4": 11, "jlpt N5": 11,
 }
 
@@ -28,7 +31,8 @@ def fixture_min_rows():
 
 def build_fixtures(out, accents=FIX / "accents.txt", tanos=FIX / "tanos"):
     build.build(FIX / "JMdict.xml", FIX / "kanjidic2.xml", accents, out, "9.9.9",
-                FIX / "JMnedict.xml", tanos, FIX / "kradfile.gz", min_rows=fixture_min_rows())
+                FIX / "JMnedict.xml", tanos, FIX / "kradfile.gz", FIX / "tatoeba",
+                min_rows=fixture_min_rows())
 
 
 class BuildTest(unittest.TestCase):
@@ -57,12 +61,14 @@ class BuildTest(unittest.TestCase):
     def test_every_source_has_licence_and_attribution(self):
         rows = self.q("SELECT id, licence, attribution FROM source ORDER BY id")
         self.assertEqual([r[0] for r in rows],
-                         ["jmdict", "jmnedict", "kanjidic2", "kanjium", "kradfile", "tanos"])
+                         ["jmdict", "jmnedict", "kanjidic2", "kanjium", "kradfile", "tanos", "tatoeba"])
         for id_, licence, attribution in rows:
             # tanos is CC BY (confirmed in the web archive, Kaiwa L-09), the rest CC BY-SA.
-            self.assertEqual(licence, "CC BY" if id_ == "tanos" else "CC BY-SA 4.0")
+            special = {"tanos": "CC BY", "tatoeba": "CC BY 2.0 FR"}
+            self.assertEqual(licence, special.get(id_, "CC BY-SA 4.0"))
             self.assertTrue(attribution)
         created = dict(self.q("SELECT id, created FROM source"))
+        self.assertEqual(created["tatoeba"], "2026-12-19")
         self.assertRegex(created["jmdict"], r"^\d{4}-\d{2}-\d{2}$")
         self.assertEqual(created["kanjium"], build.KANJIUM_DATE)
 
@@ -194,6 +200,80 @@ class BuildTest(unittest.TestCase):
     def test_kanji_that_is_an_element_has_itself(self):
         self.assertEqual(self.parts("食"), ["食"])
 
+    # Example sentences (Tatoeba), schema 3.
+    def examples(self, word, db=None):
+        return (db or self.db).execute(
+            "SELECT s.text, s.author FROM example x JOIN sentence s ON s.id = x.sentence "
+            "WHERE x.entry IN (SELECT entry FROM form WHERE text = ?) ORDER BY x.ord",
+            (word,)).fetchall()
+
+    def test_examples_are_checked_and_shortest_first(self):
+        # 一緒に食べに行きましょう。 is in the excerpt, but not marked as checked.
+        self.assertEqual([text for text, _ in self.examples("食べる")], [
+            "昼食を食べよう。", "もっと果物を食べるべきです。", "僕は脚本家で食べていく決心をした。",
+            "彼らは皆働かなくても食べていける人たちだ。"])
+
+    def test_examples_with_german_come_first(self):
+        # The excerpt leaves out the German link of the second, shorter one.
+        self.assertEqual([text for text, _ in self.examples("明白")],
+                         ["何をしなければならないかは明白です。", "彼が間違っているのは明白だ。"])
+
+    def test_example_names_the_sense_it_shows(self):
+        rows = self.q("SELECT x.sentence, x.sense FROM example x WHERE x.entry = 1358280 "
+                      "ORDER BY x.ord")
+        self.assertEqual(rows, [(126378, 0), (193344, 0), (81964, 1), (97401, 1)])
+        self.assertEqual(self.q("SELECT DISTINCT sense FROM example WHERE entry = 1000220"),
+                         [(None,)])
+
+    # Tatoeba's index has further lines for a sentence, without an English one: no checked pair.
+    def test_index_lines_without_english_are_skipped(self):
+        path = Path(self.tmp.name) / "jpn_indices.tar.bz2"
+        lines = "113998\t289674\t屹度[01]{きっと}~\n113998\t0\t屹度~ 食べる~\n113998\t-1\t食べる~\n"
+        info = tarfile.TarInfo("jpn_indices.csv")
+        info.size = len(lines.encode())
+        with tarfile.open(path, "w:bz2") as tar:
+            tar.addfile(info, io.BytesIO(lines.encode()))
+        uses, _ = build.read_index(self.db, path)
+        self.assertEqual(uses, {1003430: {113998: (289674, 0)}})
+
+    def test_example_without_owner_has_no_author(self):
+        self.assertEqual(self.examples("そよ風"), [("そよ風で池の面にさざ波が立った。", None)])
+
+    def test_example_has_one_translation_per_language(self):
+        rows = self.q("SELECT t.lang, t.text, t.author FROM sentence_translation x "
+                      "JOIN sentence t ON t.id = x.translation WHERE x.sentence = 113998 "
+                      "ORDER BY t.lang")
+        self.assertEqual(rows, [("de", "Er wird bestimmt kommen.", "xtofu80"),
+                                ("en", "He is certain to come.", "CK")])
+
+    def test_examples_keep_to_length_and_number(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        self.db.backup(db)
+        for table in ("example", "sentence_translation", "sentence"):
+            db.execute(f"DELETE FROM {table}")
+        with mock.patch.multiple(build, MAX_SENTENCE=17, MAX_EXAMPLES=2):
+            build.load_tatoeba(db, FIX / "tatoeba")
+        self.assertEqual([len(text) for text, _ in self.examples("食べる", db)], [8, 14])
+        with mock.patch.multiple(build, MAX_SENTENCE=8, MAX_EXAMPLES=5):
+            for table in ("example", "sentence_translation", "sentence"):
+                db.execute(f"DELETE FROM {table}")
+            build.load_tatoeba(db, FIX / "tatoeba")
+        self.assertEqual([len(text) for text, _ in self.examples("食べる", db)], [8])
+
+    def test_index_word_needs_one_entry(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript(build.SCHEMA)
+        for seq, reading in ((1, "とける"), (2, "ほどける")):
+            db.execute("INSERT INTO entry VALUES (?,0,NULL)", (seq,))
+            db.executemany("INSERT INTO form VALUES (?,?,0,?,0,NULL,NULL)",
+                           [(seq, "k", "解ける"), (seq, "r", reading)])
+        self.assertIsNone(build.indexed_entry(db, "解ける", ""))
+        self.assertEqual(build.indexed_entry(db, "解ける", "ほどける"), 2)
+        self.assertEqual(build.indexed_entry(db, "解ける", "#1"), 1)
+        self.assertIsNone(build.indexed_entry(db, "解ける", "#9"))
+
     # Names (JMnedict) and JLPT levels (tanos), schema 2.
     def test_names_have_kind_and_reading(self):
         rows = self.q("SELECT reading, types, trans FROM name WHERE kanji = '田中'")
@@ -268,7 +348,7 @@ class IncompleteSourceTest(unittest.TestCase):
         args = ["--jmdict", str(FIX / "JMdict.xml"), "--jmnedict", str(FIX / "JMnedict.xml"),
                 "--kanjidic", str(FIX / "kanjidic2.xml"), "--accents", str(FIX / "accents.txt"),
                 "--tanos", str(FIX / "tanos"), "--kradfile", str(FIX / "kradfile.gz"),
-                "--out", str(self.out), "--version", "9.9.9"]
+                "--tatoeba", str(FIX / "tatoeba"), "--out", str(self.out), "--version", "9.9.9"]
         with self.assertRaisesRegex(ValueError, "entry: 5 rows"):
             build.main(args)
         self.assertFalse(self.out.exists())

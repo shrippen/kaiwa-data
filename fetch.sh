@@ -34,4 +34,13 @@ done
 # KRADFILE (parts of kanji), under the licence of EDRDG; kradfile2 and kradfile-u are not.
 curl --proto '=https' -sSfL --retry 3 -o src/kradfile.gz \
   https://www.edrdg.org/pub/Nihongo/kradfile.gz
-ls -l src src/tanos
+# Tatoeba: the week's sentences, the Japanese-German links and the index of words in them.
+mkdir -p src/tatoeba
+for file in jpn_indices.tar.bz2 per_language/jpn/jpn-deu_links.tsv.bz2 \
+  per_language/jpn/jpn_sentences_detailed.tsv.bz2 \
+  per_language/eng/eng_sentences_detailed.tsv.bz2 \
+  per_language/deu/deu_sentences_detailed.tsv.bz2; do
+  curl --proto '=https' -sSfL --retry 3 -o "src/tatoeba/${file##*/}" \
+    "https://downloads.tatoeba.org/exports/$file"
+done
+ls -l src src/tanos src/tatoeba

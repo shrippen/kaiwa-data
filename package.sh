@@ -10,7 +10,7 @@ rm -rf "dist/$name"
 mkdir -p "dist/$name"
 python3 build.py --jmdict src/JMdict.gz --jmnedict src/JMnedict.xml.gz \
   --kanjidic src/kanjidic2.xml.gz --accents src/accents.txt --tanos src/tanos \
-  --kradfile src/kradfile.gz \
+  --kradfile src/kradfile.gz --tatoeba src/tatoeba \
   --out "dist/$name/kaiwa-dict.sqlite" --version "$version"
 cp NOTICE LICENSE-DATA "dist/$name/"
 # Same input, same archive: fixed order, owner and time.
