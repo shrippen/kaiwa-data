@@ -6,7 +6,7 @@ parts from KRADFILE), pitch accents (Kanjium), the JLPT word lists of tanos.co.u
 sentences (Tatoeba) in one SQLite file, `kaiwa-dict.sqlite`. Kaiwa offers it for download only after the learner asks for it and
 checks it against the SHA-256 of the release.
 
-The data is CC BY-SA 4.0 (in it, the tanos lists are CC BY, the Tatoeba sentences CC BY 2.0 FR) (see [NOTICE](NOTICE) and [LICENSE-DATA](LICENSE-DATA)); the build
+The data is CC BY-SA 4.0 (in it, the tanos lists are CC BY, the Tatoeba sentences CC BY 2.0 FR; see [NOTICE](NOTICE) and [LICENSE-DATA](LICENSE-DATA)); the build
 scripts are MIT ([LICENSE](LICENSE)). Code and data are kept apart this way so the share-alike
 terms apply to the data package only (Kaiwa ADR-007).
 
@@ -29,8 +29,8 @@ without it the release stops.
 
 A tag `v<version>` on Gitea reaches GitHub through the push mirror; GitHub Actions builds the
 package and attaches it to the release, with size, SHA-256 and
-the date of each source in the notes. JMdict, JMnedict and KANJIDIC2 are those of that day,
-Kanjium and the tanos lists fixed states (`fetch.sh`).
+the date of each source in the notes. JMdict, JMnedict, KANJIDIC2, KRADFILE and
+Tatoeba are the versions offered that day, Kanjium and the tanos lists fixed states (`fetch.sh`).
 
 ## Schema (version 3)
 
@@ -46,7 +46,7 @@ Kanjium and the tanos lists fixed states (`fetch.sh`).
 | `name` | JMnedict: `id`, `kanji` (NULL for kana-only names), `reading`, `types` (JSON codes: `surname`, `given`, `place`, `station` …, described in `entity`), `trans` (first romanisation or translation) |
 | `jlpt` | tanos: `word`, `reading`, `level` (5 = N5 … 1 = N1); an estimate by one person, a source for Kaiwa's own level, not an official list |
 | `kanji` | `literal`, `grade`, `strokes`, `freq`, `jlpt_old` (the pre-2010 four levels), `onyomi`, `kunyomi`, `meanings` (English) |
-| `kanji_part` | KRADFILE: `literal`, `ord`, `part`: the visible parts of a kanji (休: ⺅ 木), JIS X 0208 kanji only (6,355); a kanji that is itself an element has itself as a part (食: 食). Some parts are no kanji and not in `kanji`: radicals (⺅), katakana (ノ) and `｜` |
+| `kanji_part` | KRADFILE: `literal`, `ord`, `part`: the visible parts of a kanji (休: ⺅ 木), JIS X 0208 kanji only (6,355); a kanji that is itself an element has itself as a part (食: 食). Some parts are no kanji and not in `kanji`: radicals (⺅), katakana (ノ), `｜` and `丷` |
 | `example` | `entry`, `ord`, `sentence`, `sense`: up to five Japanese sentences that show the use of an entry, those with a German translation first, then the shortest. Only pairs of a Japanese and an English sentence that Tatoeba's index marks as checked for that word; the Japanese one has at most 30 characters. `sense` is the `ord` of the English sense shown, as the index counts them, NULL if it does not say; the index can lag behind JMdict. The content is not filtered |
 | `sentence` | Tatoeba: `id` (`https://tatoeba.org/sentences/show/<id>`), `lang` (`ja`, `en`, `de`), `text`, `author`. The licence asks to name the author where the sentence is shown; NULL: nobody owns it there, name Tatoeba and the id |
 | `sentence_translation` | `sentence` (Japanese), `translation`: one English one each, one German one where Tatoeba links it (not checked) |

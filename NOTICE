@@ -37,5 +37,5 @@ Changes: the sources were converted to SQLite, reduced to the fields Kaiwa uses
 accents given per word class were merged, those of the class in JMdict first.
 The date of each source is stored in the table `source` of the database.
 
-The build scripts (build.py, fetch.sh, package.sh, tests) are MIT licensed (LICENSE);
+The build scripts (build.py, fetch.sh, package.sh, scripts, tests) are MIT licensed (LICENSE);
 the excerpts in tests/fixtures are under the licences of their sources.

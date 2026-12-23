@@ -1,10 +1,10 @@
 #!/bin/sh
-# Downloads the sources into src/: JMdict with all languages, JMnedict and KANJIDIC2 (current
-# versions), the Kanjium accents of a fixed commit and the JLPT word lists of tanos.co.uk from
-# fixed snapshots in the Internet Archive (the site's CC BY licence is confirmed there, Kaiwa
-# L-09; commit and snapshots keep the build reproducible). Every download is HTTPS, also after a
-# redirect; EDRDG serves the files of its FTP host under www.edrdg.org, as ftp.edrdg.org has no
-# certificate of its own.
+# Downloads the sources into src/: JMdict with all languages, JMnedict, KANJIDIC2, KRADFILE and
+# Tatoeba (current versions), the Kanjium accents of a fixed commit and the JLPT word lists of
+# tanos.co.uk from fixed snapshots in the Internet Archive (the site's CC BY licence is confirmed
+# there, Kaiwa L-09; commit and snapshots keep the build reproducible). Every download is HTTPS,
+# also after a redirect; EDRDG serves the files of its FTP host under www.edrdg.org, as
+# ftp.edrdg.org has no certificate of its own.
 set -eu
 cd "$(dirname "$0")"
 mkdir -p src/tanos
@@ -31,16 +31,16 @@ for snap in 5:20200728231522 4:20200629172633 3:20200629172607 2:20200629172602 
   fetch "src/tanos/n$level.html" \
     "https://web.archive.org/web/${snap#*:}id_/http://www.tanos.co.uk:80/jlpt/jlpt$level/vocab/"
 done
+
 # KRADFILE (parts of kanji), under the licence of EDRDG; kradfile2 and kradfile-u are not.
-curl --proto '=https' -sSfL --retry 3 -o src/kradfile.gz \
-  https://www.edrdg.org/pub/Nihongo/kradfile.gz
+fetch src/kradfile.gz "$edrdg/kradfile.gz"
+
 # Tatoeba: the week's sentences, the Japanese-German links and the index of words in them.
 mkdir -p src/tatoeba
 for file in jpn_indices.tar.bz2 per_language/jpn/jpn-deu_links.tsv.bz2 \
   per_language/jpn/jpn_sentences_detailed.tsv.bz2 \
   per_language/eng/eng_sentences_detailed.tsv.bz2 \
   per_language/deu/deu_sentences_detailed.tsv.bz2; do
-  curl --proto '=https' -sSfL --retry 3 -o "src/tatoeba/${file##*/}" \
-    "https://downloads.tatoeba.org/exports/$file"
+  fetch "src/tatoeba/${file##*/}" "https://downloads.tatoeba.org/exports/$file"
 done
 ls -l src src/tanos src/tatoeba
