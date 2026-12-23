@@ -21,7 +21,8 @@ It is derived from:
   EDRDG data.
 
 Changes: the sources were converted to SQLite, reduced to the fields Kaiwa uses
-(see README.md), and full-width digits in accent entries were normalised (NFKC).
+(see README.md), full-width digits in accent entries were normalised (NFKC), and
+accents given per word class were merged, those of the class in JMdict first.
 The date of each source is stored in the table `source` of the database.
 
 The build scripts (build.py, fetch.sh, package.sh, tests) are MIT licensed (LICENSE).

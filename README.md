@@ -39,7 +39,7 @@ Kanjium and the tanos lists fixed states (`fetch.sh`).
 | `form` | spellings: `kind` `k` (kanji) or `r` (reading), JMdict order, `common`, `info` (JSON), `restr` (JSON list of kanji spellings a reading belongs to; `[]` for readings without kanji; NULL for all) |
 | `sense` | one sense in one language (`en` or `de`): `pos`, `misc`, `field` as JMdict codes (JSON), `stagk`, `stagr`, `info`, `glosses` (JSON). `pos` is inherited from the previous sense of the same language. German senses are separate from the English ones, as in JMdict, and often have no `pos`. |
 | `entity` | JMdict codes (`v1`, `n`, `uk` …) with their English description |
-| `accent` | `word`, `reading`, `pattern`: downstep positions in morae, comma-separated (`0` = heiban) |
+| `accent` | `word`, `reading`, `pattern`: downstep positions in morae, comma-separated (`0` = heiban); where the source gives kernels per word class, those of the word's class in JMdict come first, and the line is left out if JMdict does not settle it |
 | `name` | JMnedict: `id`, `kanji` (NULL for kana-only names), `reading`, `types` (JSON codes: `surname`, `given`, `place`, `station` …, described in `entity`), `trans` (first romanisation or translation) |
 | `jlpt` | tanos: `word`, `reading`, `level` (5 = N5 … 1 = N1); an estimate by one person, a source for Kaiwa's own level, not an official list |
 | `kanji` | `literal`, `grade`, `strokes`, `freq`, `jlpt_old` (the pre-2010 four levels), `onyomi`, `kunyomi`, `meanings` (English) |

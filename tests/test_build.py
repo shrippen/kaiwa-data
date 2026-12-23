@@ -1,10 +1,12 @@
 """Tests for build.py on small excerpts of the real sources (tests/fixtures)."""
 
+import io
 import json
 import shutil
 import sqlite3
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 
 import build
@@ -13,7 +15,7 @@ FIX = Path(__file__).parent / "fixtures"
 
 # What the excerpts in tests/fixtures yield; build.MIN_ROWS is meant for the full sources.
 FIXTURE_ROWS = {
-    "entry": 4, "form": 13, "sense en": 8, "sense de": 6, "name": 5, "accent": 6, "kanji": 2,
+    "entry": 5, "form": 15, "sense en": 10, "sense de": 8, "name": 5, "accent": 7, "kanji": 2,
     "entity": 267, "jlpt N1": 11, "jlpt N2": 12, "jlpt N3": 11, "jlpt N4": 11, "jlpt N5": 11,
 }
 
@@ -107,6 +109,58 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(sorted(self.q("SELECT reading, pattern FROM accent WHERE word = '明白'")),
                          [("あからさま", "0,3"), ("めいはく", "0")])
 
+    def test_accents_are_loaded_after_jmdict(self):
+        self.assertEqual(self.q("SELECT pattern FROM accent WHERE word = '多分'"), [("1,0",)])
+
+    def load_accents(self, lines, entries=()):
+        """Accents and message for lines of Kanjium; entries: (word, reading, JMdict pos)."""
+        path = Path(self.tmp.name) / "accents.txt"
+        path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+        db = sqlite3.connect(":memory:")
+        db.executescript(build.SCHEMA)
+        for seq, (word, reading, pos) in enumerate(entries):
+            db.execute("INSERT INTO entry VALUES (?,0,NULL)", (seq,))
+            db.executemany("INSERT INTO form VALUES (?,?,0,?,0,NULL,NULL)",
+                           [(seq, "k", word), (seq, "r", reading)])
+            db.execute("INSERT INTO sense VALUES (?,'en',0,?,'[]','[]',NULL,NULL,NULL,'[]')",
+                       (seq, json.dumps(pos)))
+        with redirect_stderr(io.StringIO()) as err:
+            build.load_accents(db, path)
+        rows = db.execute("SELECT word, reading, pattern FROM accent").fetchall()
+        db.close()
+        return rows, err.getvalue()
+
+    # Kaiwa shows the first kernel: it has to be the one of the word class JMdict gives the word.
+    def test_accents_of_the_word_class_come_first(self):
+        rows, err = self.load_accents(
+            ["多分\tたぶん\t(名;形動)0,(副)1", "大事\tだいじ\t(名)1,3,(形動)0,3",
+             "２つ\tふたつ\t(副)0,(名)3", "かすかす\t\t(副)1,0,(形動)0"],
+            [("多分", "たぶん", ["adv"]), ("大事", "だいじ", ["adj-na", "n"]),
+             ("２つ", "ふたつ", ["num"]), ("糟糟", "かすかす", ["adv", "adv-to"])])
+        self.assertEqual(rows, [
+            ("多分", "たぶん", "1,0"), ("大事", "だいじ", "0,3,1"), ("2つ", "ふたつ", "3,0"),
+            ("かすかす", "かすかす", "1,0")])
+        self.assertEqual(err, "Kanjium: 4 accents, 0 lines dropped\n")
+
+    # 皮肉, irony, is noun and adjective: both groups fit the noun, only (名;形動) fits both.
+    def test_accents_of_the_closest_word_class_come_first(self):
+        rows, _ = self.load_accents(
+            ["皮肉\tひにく\t(名)1,(名;形動)0", "楽\tらく\t(名;形動)2,(名)1"],
+            [("皮肉", "ひにく", ["n", "adj-na", "adj-no"]), ("楽", "らく", ["n", "adj-na"])])
+        self.assertEqual([r[2] for r in rows], ["0,1", "2,1"])
+
+    def test_accents_without_a_clear_word_class_are_dropped(self):
+        rows, err = self.load_accents(
+            ["多分\tたぶん\t(名)0,(副)1", "結構\tけっこう\t(名)0,(副)1", "御前\tおまえ\t(名)2,(代)0"],
+            [("結構", "けっこう", ["v1"]),
+             ("御前", "おまえ", ["pn"]), ("御前", "おまえ", ["n"])])
+        self.assertEqual((rows, err), ([], "Kanjium: 0 accents, 3 lines dropped\n"))
+
+    def test_unusable_accent_lines_are_counted(self):
+        rows, err = self.load_accents(["bad\tline", "一\tいち\t", "二\tに\t(名)", "三\tさん\t0,x"],
+                                      [("二", "に", ["num"]), ("三", "さん", ["num"])])
+        self.assertEqual((rows, err), ([], "Kanjium: 0 accents, 4 lines dropped\n"))
+
     def test_kanji_readings_and_english_meanings(self):
         [(grade, strokes, on, kun, meanings)] = self.q(
             "SELECT grade, strokes, onyomi, kunyomi, meanings FROM kanji WHERE literal = '食'")
@@ -170,7 +224,7 @@ class IncompleteSourceTest(unittest.TestCase):
         accents = self.dir / "accents.txt"
         lines = (FIX / "accents.txt").read_text(encoding="utf-8").splitlines(keepends=True)
         accents.write_text("".join(lines[:3]), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "accent: 3 rows, expected at least 6"):
+        with self.assertRaisesRegex(ValueError, "accent: 3 rows, expected at least 7"):
             build_fixtures(self.out, accents=accents)
         self.assertFalse(self.out.exists())
 
@@ -190,7 +244,7 @@ class IncompleteSourceTest(unittest.TestCase):
         args = ["--jmdict", str(FIX / "JMdict.xml"), "--jmnedict", str(FIX / "JMnedict.xml"),
                 "--kanjidic", str(FIX / "kanjidic2.xml"), "--accents", str(FIX / "accents.txt"),
                 "--tanos", str(FIX / "tanos"), "--out", str(self.out), "--version", "9.9.9"]
-        with self.assertRaisesRegex(ValueError, "entry: 4 rows"):
+        with self.assertRaisesRegex(ValueError, "entry: 5 rows"):
             build.main(args)
         self.assertFalse(self.out.exists())
 
