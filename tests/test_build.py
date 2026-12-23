@@ -60,6 +60,12 @@ class BuildTest(unittest.TestCase):
             self.assertTrue(attribution)
         created = dict(self.q("SELECT id, created FROM source"))
         self.assertRegex(created["jmdict"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(created["kanjium"], build.KANJIUM_DATE)
+
+    def test_kanjium_date_belongs_to_the_pinned_commit(self):
+        fetch = (Path(build.__file__).parent / "fetch.sh").read_text(encoding="utf-8")
+        self.assertIn("mifunetoshiro/kanjium/685d4d7", fetch)
+        self.assertEqual(build.KANJIUM_DATE, "2024-06-16")
 
     def test_pos_keeps_entity_codes(self):
         [(pos,)] = self.q(
