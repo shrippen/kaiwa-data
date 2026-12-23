@@ -6,10 +6,11 @@ do not edit it here. This file holds what is particular to this repository and h
 are reviewed. A Claude Code session with the global `CLAUDE.md` has the rules already.
 
 kaiwa-data builds the language data package of Kaiwa (`shrippen/Kaiwa`, ADR-007, /LD050/):
-JMdict (words), JMnedict (names), KANJIDIC2 (kanji), Kanjium (accents) and the JLPT word lists of
-tanos.co.uk as one SQLite file.
+JMdict (words), JMnedict (names), KANJIDIC2 (kanji), KRADFILE (parts of the kanji), Kanjium
+(accents), the JLPT word lists of tanos.co.uk and example sentences of Tatoeba as one SQLite file.
 
-- Code (build.py, scripts, tests) is MIT, the package and the fixtures are CC BY-SA 4.0 (NOTICE).
+- Code (build.py, scripts, tests) is MIT, the package and the fixtures are CC BY-SA 4.0; in them,
+  the tanos lists are CC BY and the Tatoeba sentences CC BY 2.0 FR (NOTICE).
 - Run `python3 -m unittest discover -s tests -t .` and `pipx run tools/structure-check.py`
   (known excess in `structure.baseline`) before every commit; the CI runs both.
 - A change Kaiwa's reader must follow raises `SCHEMA_VERSION` in build.py and the table in README.md.
