@@ -20,8 +20,22 @@ It is derived from:
   https://github.com/mifunetoshiro/kanjium, CC BY-SA 4.0; partly derived from
   EDRDG data.
 
+- KRADFILE, the visible parts of the JIS X 0208 kanji, by Michael Raine, James Breen and the
+  EDRDG, used under the Group's licence (CC BY-SA 4.0).
+  https://www.edrdg.org/krad/kradinf.html
+  Where the file writes a kanji in place of a part, the part its header names is stored.
+
+- Example sentences and their translations by the contributors of Tatoeba,
+  https://tatoeba.org, licensed CC BY 2.0 FR
+  (https://creativecommons.org/licenses/by/2.0/fr/). They stay under that licence. The
+  author of each sentence and its number on Tatoeba are in the table `sentence`. Many
+  Japanese and English ones come from the Tanaka Corpus (public domain); the word index is
+  maintained at Tatoeba for the EDRDG dictionaries. A selection, texts unchanged.
+
 Changes: the sources were converted to SQLite, reduced to the fields Kaiwa uses
-(see README.md), and full-width digits in accent entries were normalised (NFKC).
+(see README.md), full-width digits in accent entries were normalised (NFKC), and
+accents given per word class were merged, those of the class in JMdict first.
 The date of each source is stored in the table `source` of the database.
 
-The build scripts (build.py, fetch.sh, package.sh, tests) are MIT licensed (LICENSE).
+The build scripts (build.py, fetch.sh, package.sh, scripts, tests) are MIT licensed (LICENSE);
+the excerpts in tests/fixtures are under the licences of their sources.

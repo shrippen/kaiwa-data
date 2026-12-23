@@ -34,7 +34,8 @@ learner who downloads the package:
   run with `python3 -m unittest discover -s tests -t .`.
 - A schema change raises `SCHEMA_VERSION` and updates the table in
   `README.md` (Kaiwa's reader follows it).
-- Only the Python standard library.
+- Only the Python standard library in `build.py` and the tests
+  (`tools/structure-check.py` is a synced tool and needs lizard).
 - Bug fixes: does the fix remove the cause, with a test that failed
   before?
 
