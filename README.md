@@ -18,7 +18,7 @@ terms apply to the data package only (Kaiwa ADR-007).
 python3 -m unittest discover -s tests -t .
 ```
 
-Needs Python 3 (standard library only), curl and GNU tar. A full build takes about half a minute.
+Needs Python 3 (standard library only), curl, GNU tar, coreutils and bzip2. A full build takes about half a minute.
 It aborts without output if a source yields fewer rows than `MIN_ROWS` in `build.py` (error page,
 partial download).
 
